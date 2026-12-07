@@ -270,7 +270,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </div>
 
       {importStatus && (
-        <div className="layout-alert-pill" style={{ background: 'var(--zone-index-bg)', borderColor: 'var(--zone-index-border)', color: '#1967d2' }}>
+        <div className="layout-alert-pill" style={{ background: 'var(--zone-index-bg)', borderColor: 'var(--zone-index-border)', color: 'var(--zone-index-ink)' }}>
           <span>{importStatus}</span>
         </div>
       )}
@@ -583,11 +583,11 @@ const WpmTrendChart: React.FC<{ values: number[] }> = ({ values }) => {
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height: 118, overflow: 'visible' }}>
-      <line x1="12" y1={height - 14} x2={width - 12} y2={height - 14} stroke="#E8EAED" strokeWidth="1" />
-      <line x1="12" y1={height / 2} x2={width - 12} y2={height / 2} stroke="#F1F3F4" strokeWidth="1" />
+      <line x1="12" y1={height - 14} x2={width - 12} y2={height - 14} stroke="var(--border-hairline)" strokeWidth="1" />
+      <line x1="12" y1={height / 2} x2={width - 12} y2={height / 2} stroke="var(--bg-subtle)" strokeWidth="1" />
       <polyline
         fill="none"
-        stroke="#34A853"
+        stroke="var(--zone-middle)"
         strokeWidth="2.5"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -595,7 +595,7 @@ const WpmTrendChart: React.FC<{ values: number[] }> = ({ values }) => {
       />
       {coords.map((c, idx) => (
         <g key={idx}>
-          <circle cx={c.x} cy={c.y} r="3.2" fill="#121317" />
+          <circle cx={c.x} cy={c.y} r="3.2" fill="var(--ink-primary)" />
           <title>{`${c.v} WPM`}</title>
         </g>
       ))}

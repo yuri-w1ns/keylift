@@ -13,7 +13,7 @@ interface ProfileModalProps {
   onClose: () => void;
 }
 
-const ACCENT_OPTIONS = ['#4285F4', '#34A853', '#EA4335', '#F9AB00', '#121317'];
+const ACCENT_OPTIONS = ['#4285F4', '#34A853', '#EA4335', '#F9AB00', '#70757A'];
 
 export const ProfileModal: React.FC<ProfileModalProps> = ({
   mode,
@@ -162,7 +162,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       height: 24,
                       borderRadius: '50%',
                       backgroundColor: hex,
-                      outline: accentColor === hex ? '2px solid #121317' : 'none',
+                      outline: accentColor === hex ? '2px solid var(--ink-primary)' : 'none',
                       outlineOffset: 2,
                     }}
                   />

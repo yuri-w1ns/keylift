@@ -23,32 +23,42 @@ export function buildAdaptiveDrill(
 
   const tokens: string[] = [];
 
-  // Part 1: Alternating isolated transitions for weak keys
-  for (const k of targetKeys.slice(0, 3)) {
-    const anchor = lang === 'ru' ? (k === 'а' ? 'о' : 'а') : k === 'f' ? 'j' : 'f';
-    tokens.push(`${k}${k}`, `${anchor}${k}${anchor}`, `${k}${anchor}${k}`);
-  }
-
-  // Part 2: Focused bigram rhythm blocks
+  // Part 1: High-priority rhythmic bigram drill blocks for the slowest pairs
   for (const bg of targetBigrams) {
-    tokens.push(bg, bg, `${bg[0]}${bg}${bg[1]}`);
+    tokens.push(bg, bg, `${bg[0]}${bg}`, `${bg}${bg[1]}`);
   }
 
-  // Part 3: Real words containing weak bigrams or weak keys
-  const matchingWords = wordBank.filter((word) => {
+  // Part 2: Real words containing the exact slow bigrams first
+  const bigramWords = wordBank.filter((word) => {
+    const lower = word.toLowerCase();
+    return targetBigrams.some((bg) => lower.includes(bg));
+  });
+
+  // Part 3: Fallback words containing weak keys
+  const keyWords = wordBank.filter((word) => {
     const lower = word.toLowerCase();
     return (
-      targetBigrams.some((bg) => lower.includes(bg)) ||
+      !bigramWords.includes(word) &&
       targetKeys.some((k) => lower.includes(k))
     );
   });
 
-  const pool = matchingWords.length >= 8 ? matchingWords : wordBank;
+  const combinedWords = [...bigramWords, ...keyWords];
+  const pool = combinedWords.length >= 6 ? combinedWords : wordBank;
   for (let i = 0; i < Math.min(18, pool.length); i++) {
     tokens.push(pool[i]);
   }
 
+  // Ensure weak keys also appear if no matching words surfaced them
+  if (tokens.length < 10) {
+    for (const k of targetKeys.slice(0, 3)) {
+      const anchor = lang === 'ru' ? (k === 'а' ? 'о' : 'а') : k === 'f' ? 'j' : 'f';
+      tokens.push(`${k}${anchor}${k}`);
+    }
+  }
+
   const text = tokens.join(' ').slice(0, 210).trim();
+  const bigramPreview = targetBigrams.join(' · ');
 
   return {
     id: `${lang}-adaptive-${Date.now()}`,
@@ -56,8 +66,8 @@ export function buildAdaptiveDrill(
     moduleIndex: 0,
     title:
       lang === 'ru'
-        ? `Отработка слабых мест (${targetKeys.map((k) => k.toUpperCase()).join(' ')})`
-        : `Weak-spot drill (${targetKeys.map((k) => k.toUpperCase()).join(' ')})`,
+        ? `Слабые связки: ${bigramPreview}`
+        : `Weak bigrams: ${bigramPreview}`,
     stepKind: 'adaptive',
     stepLabel: 'Слабые места',
     language: lang,

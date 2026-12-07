@@ -20,8 +20,8 @@ export const LogoMark: React.FC<LogoMarkProps> = ({ size = 28 }) => {
         width="34"
         height="27"
         rx="8"
-        fill="#FFFFFF"
-        stroke="#121317"
+        fill="var(--bg-canvas)"
+        stroke="var(--ink-primary)"
         strokeWidth="2.4"
       />
       <line
@@ -29,7 +29,7 @@ export const LogoMark: React.FC<LogoMarkProps> = ({ size = 28 }) => {
         y1="41"
         x2="35"
         y2="41"
-        stroke="#121317"
+        stroke="var(--ink-primary)"
         strokeWidth="2.4"
         strokeLinecap="round"
       />

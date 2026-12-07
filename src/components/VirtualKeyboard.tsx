@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { findKeyForChar, KEYBOARD_ROWS } from '../data/keyboardLayouts';
 import type { GuideLevel, KeyAggregate, KeyDef, Language } from '../types';
+import { HandOverlay } from './HandGuide';
 
 interface VirtualKeyboardProps {
   language: Language;
@@ -25,9 +26,9 @@ function getHeatmapColor(
   const stat = keyMetrics[mapping.base.toLowerCase()];
   if (!stat || stat.hits === 0) {
     return {
-      bg: '#F8F9FA',
-      border: '#E8EAED',
-      text: '#70757A',
+      bg: 'var(--key-bg)',
+      border: 'transparent',
+      text: 'var(--ink-muted)',
       title: `${mapping.base.toUpperCase()}: нет данных`,
     };
   }
@@ -38,22 +39,58 @@ function getHeatmapColor(
 
   if (heatmapMetric === 'errors') {
     if (errPct === 0) {
-      return { bg: '#EEF8F1', border: '#A8DAB5', text: '#137333', badge: '0%', title };
+      return {
+        bg: 'var(--zone-middle-bg)',
+        border: 'var(--zone-middle-border)',
+        text: 'var(--zone-middle-ink)',
+        badge: '0%',
+        title,
+      };
     }
     if (errPct <= 4) {
-      return { bg: '#FEF9E7', border: '#FDE293', text: '#8C5E00', badge: `${errPct}%`, title };
+      return {
+        bg: 'var(--zone-ring-bg)',
+        border: 'var(--zone-ring-border)',
+        text: 'var(--zone-ring-ink)',
+        badge: `${errPct}%`,
+        title,
+      };
     }
-    return { bg: '#FCE8E6', border: '#F6AEA9', text: '#C5221F', badge: `${errPct}%`, title };
+    return {
+      bg: 'var(--zone-pinky-bg)',
+      border: 'var(--zone-pinky-border)',
+      text: 'var(--zone-pinky-ink)',
+      badge: `${errPct}%`,
+      title,
+    };
   }
 
   // Speed metric (ms)
   if (avgMs <= 165) {
-    return { bg: '#EEF8F1', border: '#A8DAB5', text: '#137333', badge: `${avgMs}`, title };
+    return {
+      bg: 'var(--zone-middle-bg)',
+      border: 'var(--zone-middle-border)',
+      text: 'var(--zone-middle-ink)',
+      badge: `${avgMs}`,
+      title,
+    };
   }
   if (avgMs <= 245) {
-    return { bg: '#FEF9E7', border: '#FDE293', text: '#8C5E00', badge: `${avgMs}`, title };
+    return {
+      bg: 'var(--zone-ring-bg)',
+      border: 'var(--zone-ring-border)',
+      text: 'var(--zone-ring-ink)',
+      badge: `${avgMs}`,
+      title,
+    };
   }
-  return { bg: '#FCE8E6', border: '#F6AEA9', text: '#C5221F', badge: `${avgMs}`, title };
+  return {
+    bg: 'var(--zone-pinky-bg)',
+    border: 'var(--zone-pinky-border)',
+    text: 'var(--zone-pinky-ink)',
+    badge: `${avgMs}`,
+    title,
+  };
 }
 
 export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
@@ -71,10 +108,16 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
     return findKeyForChar(expectedChar, language);
   }, [mode, expectedChar, language]);
 
-  const showZones = mode === 'practice' && guideLevel !== 'blind';
+  // Rainbow finger zones ONLY when explicitly in 'zones' mode!
+  const showZones = mode === 'practice' && guideLevel === 'zones';
+  const showHandOverlay = mode === 'practice' && guideLevel === 'full';
 
   return (
-    <div className="keyboard-board" role="img" aria-label="Виртуальная клавиатура с цветовыми зонами">
+    <div
+      className={`keyboard-board ${mode === 'heatmap' ? 'keyboard-board--framed' : ''}`}
+      role="img"
+      aria-label="Виртуальная клавиатура"
+    >
       {KEYBOARD_ROWS.map((row, rowIdx) => (
         <div key={rowIdx} className="keyboard-row">
           {row.map((keyDef) => {
@@ -94,7 +137,6 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
               'keycap',
               keyDef.isModifier ? 'keycap--modifier' : '',
               showZones ? `keycap--zoned zone-${keyDef.zone}` : '',
-              !showZones && mode === 'practice' && keyDef.isModifier ? 'keycap--blind-mod' : '',
               isTarget ? `keycap--target zone-${keyDef.zone}` : '',
               isPressed ? 'keycap--pressed' : '',
               isError ? 'keycap--error' : '',
@@ -105,7 +147,6 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
 
             let mainText = keyDef.label ?? '';
             let subText = '';
-            let secText = '';
 
             if (!keyDef.isModifier && mapping) {
               if (keyDef.code === 'Space') {
@@ -115,11 +156,6 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
                 if (mapping.shift && !/[а-яёa-z]/i.test(mapping.base)) {
                   subText = mapping.shift;
                   mainText = mapping.base;
-                }
-                const otherLang = language === 'ru' ? 'en' : 'ru';
-                const alt = keyDef[otherLang];
-                if (alt && alt.base.toLowerCase() !== mapping.base.toLowerCase() && /^[a-zа-яё]$/i.test(alt.base)) {
-                  secText = alt.base.toUpperCase();
                 }
               }
             }
@@ -135,7 +171,6 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
                         backgroundColor: heatStyle.bg,
                         borderColor: heatStyle.border,
                         color: heatStyle.text,
-                        boxShadow: `0 2px 0 ${heatStyle.border}`,
                       }
                     : {}),
                 }}
@@ -144,9 +179,6 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
               >
                 {subText && <span className="keycap__sub">{subText}</span>}
                 <span className="keycap__main">{mainText}</span>
-                {secText && mode === 'practice' && (
-                  <span className="keycap__sec">{secText}</span>
-                )}
                 {heatStyle?.badge && (
                   <span className="keycap__heat-badge">{heatStyle.badge}</span>
                 )}
@@ -156,6 +188,8 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
           })}
         </div>
       ))}
+
+      {showHandOverlay && <HandOverlay language={language} expectedChar={expectedChar} />}
     </div>
   );
 };

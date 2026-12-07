@@ -22,6 +22,10 @@ export type AppView = 'train' | 'levels' | 'diagnostic' | 'profile';
 
 export type GuideLevel = 'full' | 'zones' | 'blind';
 
+export type ThemeMode = 'light' | 'dark';
+
+export type SpeedUnit = 'wpm' | 'cpm';
+
 export interface KeyMapping {
   base: string;
   shift?: string;
@@ -180,6 +184,8 @@ export interface AppSettings {
   soundEnabled: boolean;
   emulateLayout: boolean;
   onboardingCompleted: boolean;
+  theme: ThemeMode;
+  speedUnit: SpeedUnit;
 }
 
 export interface PersistedState {

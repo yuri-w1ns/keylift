@@ -124,7 +124,7 @@ export const CurriculumView: React.FC = () => {
                       <span
                         key={ch}
                         className="key-pill"
-                        style={{ borderColor: `${hex}55`, color: '#121317' }}
+                        style={{ borderColor: `${hex}55`, color: 'var(--ink-primary)' }}
                       >
                         {ch.toUpperCase()}
                       </span>
@@ -150,7 +150,7 @@ export const CurriculumView: React.FC = () => {
                     >
                       <span className="step-btn__kind">
                         {isDone ? (
-                          <CheckCircle2 size={13} style={{ color: '#188038' }} />
+                          <CheckCircle2 size={13} style={{ color: 'var(--status-success)' }} />
                         ) : (
                           <Play size={12} style={{ color: 'var(--ink-muted)' }} />
                         )}

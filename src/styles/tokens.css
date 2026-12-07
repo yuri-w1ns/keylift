@@ -4,7 +4,7 @@
   --bg-surface: #f8f9fa;
   --bg-subtle: #f1f3f4;
   --bg-hover: #eceef1;
-  --bg-glass: rgba(255, 255, 255, 0.88);
+  --bg-glass: rgba(255, 255, 255, 0.9);
 
   --border-hairline: #e8eaed;
   --border-strong: #dadce0;
@@ -15,37 +15,56 @@
   --ink-muted: #70757a;
   --ink-ghost: #9aa0a6;
 
+  /* Primary Button */
+  --btn-primary-bg: #121317;
+  --btn-primary-ink: #ffffff;
+  --btn-primary-hover: #24262e;
+
+  /* Flat Monochrome Keycap Tokens */
+  --key-bg: #f3f4f6;
+  --key-bg-mod: #eceef1;
+  --key-pressed-bg: #e1e4ea;
+  --key-ink: #121317;
+  --key-sub: #70757a;
+
+  --caret-color: #4285f4;
+
   /* Google 4-Color Finger Zones */
   --zone-pinky: #ea4335;
   --zone-pinky-bg: #fef2f1;
   --zone-pinky-border: #f6aea9;
   --zone-pinky-lip: #f29b94;
+  --zone-pinky-ink: #c5221f;
 
   --zone-ring: #f9ab00;
   --zone-ring-bg: #fef9e7;
   --zone-ring-border: #fde293;
   --zone-ring-lip: #f7cf63;
+  --zone-ring-ink: #9a5b00;
 
   --zone-middle: #34a853;
   --zone-middle-bg: #eef8f1;
   --zone-middle-border: #a8dab5;
   --zone-middle-lip: #81c995;
+  --zone-middle-ink: #137333;
 
   --zone-index: #4285f4;
   --zone-index-bg: #eef4fe;
   --zone-index-border: #aecbfa;
   --zone-index-lip: #8ab4f8;
+  --zone-index-ink: #1967d2;
 
   --zone-thumb: #5f6368;
   --zone-thumb-bg: #f4f5f7;
   --zone-thumb-border: #dadce0;
   --zone-thumb-lip: #bdc1c6;
+  --zone-thumb-ink: #3c4043;
 
   /* Semantic Status */
   --status-success: #188038;
   --status-success-bg: #eef8f1;
   --status-error: #d93025;
-  --status-error-bg: #fce8e6;
+  --status-error-bg: rgba(217, 48, 37, 0.12);
   --status-blue: #1a73e8;
 
   /* Contribution Heatmap Levels */
@@ -61,7 +80,7 @@
 
   /* Spacing & Radii */
   --radius-xs: 6px;
-  --radius-sm: 10px;
+  --radius-sm: 9px;
   --radius-md: 14px;
   --radius-lg: 20px;
   --radius-xl: 26px;
@@ -71,9 +90,78 @@
   --shadow-xs: 0 1px 2px rgba(18, 19, 23, 0.04);
   --shadow-sm: 0 2px 8px rgba(18, 19, 23, 0.05), 0 1px 2px rgba(18, 19, 23, 0.03);
   --shadow-md: 0 10px 30px rgba(18, 19, 23, 0.08), 0 2px 8px rgba(18, 19, 23, 0.04);
-  --shadow-lg: 0 24px 64px rgba(18, 19, 23, 0.12), 0 4px 16px rgba(18, 19, 23, 0.05);
+  --shadow-lg: 0 24px 64px rgba(18, 19, 23, 0.14), 0 4px 16px rgba(18, 19, 23, 0.05);
 
   /* Motion */
   --ease-antigravity: cubic-bezier(0.22, 1, 0.36, 1);
   --header-height: 58px;
+}
+
+:root[data-theme='dark'] {
+  --bg-canvas: #121317;
+  --bg-surface: #181a20;
+  --bg-subtle: #20232b;
+  --bg-hover: #282c36;
+  --bg-glass: rgba(18, 19, 23, 0.9);
+
+  --border-hairline: #272b34;
+  --border-strong: #363b47;
+  --border-focus: #f1f3f4;
+
+  --ink-primary: #f1f3f4;
+  --ink-body: #c4c7ce;
+  --ink-muted: #8b909a;
+  --ink-ghost: #555a66;
+
+  --btn-primary-bg: #f1f3f4;
+  --btn-primary-ink: #121317;
+  --btn-primary-hover: #ffffff;
+
+  --key-bg: #1d2028;
+  --key-bg-mod: #171920;
+  --key-pressed-bg: #2c313d;
+  --key-ink: #e8eaed;
+  --key-sub: #7b808c;
+
+  --zone-pinky-bg: rgba(234, 67, 53, 0.16);
+  --zone-pinky-border: rgba(234, 67, 53, 0.36);
+  --zone-pinky-lip: rgba(234, 67, 53, 0.45);
+  --zone-pinky-ink: #f6aea9;
+
+  --zone-ring-bg: rgba(249, 171, 0, 0.15);
+  --zone-ring-border: rgba(249, 171, 0, 0.35);
+  --zone-ring-lip: rgba(249, 171, 0, 0.45);
+  --zone-ring-ink: #fde293;
+
+  --zone-middle-bg: rgba(52, 168, 83, 0.16);
+  --zone-middle-border: rgba(52, 168, 83, 0.36);
+  --zone-middle-lip: rgba(52, 168, 83, 0.45);
+  --zone-middle-ink: #a8dab5;
+
+  --zone-index-bg: rgba(66, 133, 244, 0.18);
+  --zone-index-border: rgba(66, 133, 244, 0.4);
+  --zone-index-lip: rgba(66, 133, 244, 0.5);
+  --zone-index-ink: #aecbfa;
+
+  --zone-thumb-bg: rgba(154, 160, 166, 0.14);
+  --zone-thumb-border: rgba(154, 160, 166, 0.28);
+  --zone-thumb-lip: rgba(154, 160, 166, 0.35);
+  --zone-thumb-ink: #c4c7ce;
+
+  --status-success: #81c995;
+  --status-success-bg: rgba(52, 168, 83, 0.18);
+  --status-error: #f28b82;
+  --status-error-bg: rgba(234, 67, 53, 0.2);
+  --status-blue: #8ab4f8;
+
+  --heat-0: #1d2028;
+  --heat-1: #163d28;
+  --heat-2: #1f6b41;
+  --heat-3: #2d975a;
+  --heat-4: #4cd983;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.34);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.62);
 }

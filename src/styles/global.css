@@ -96,8 +96,8 @@ select:focus-visible {
   height: 40px;
   padding: 0 20px;
   border-radius: var(--radius-pill);
-  background: var(--ink-primary);
-  color: #ffffff;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
   font-size: 0.9rem;
   font-weight: 520;
   letter-spacing: -0.01em;
@@ -106,7 +106,7 @@ select:focus-visible {
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #23252c;
+  background: var(--btn-primary-hover);
   transform: translateY(-1px);
   box-shadow: var(--shadow-sm);
 }
@@ -172,11 +172,11 @@ select:focus-visible {
   color: var(--status-error);
   font-size: 0.86rem;
   font-weight: 520;
-  transition: background-color 0.15s ease;
+  transition: opacity 0.15s ease;
 }
 
 .btn-danger:hover {
-  background: #fad2cf;
+  opacity: 0.86;
 }
 
 /* Scrollbar polish */

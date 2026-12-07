@@ -2,13 +2,11 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowRight,
-  ChevronRight,
-  Keyboard,
   RotateCcw,
   Sparkles,
   Target,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   detectCharScript,
   emulateCharFromCode,
@@ -23,7 +21,7 @@ import {
 } from '../engine/typingMetrics';
 import { useApp } from '../store/AppContext';
 import type { GuideLevel, KeystrokeEvent, Lesson, SessionAnalysis } from '../types';
-import { HandGuide } from './HandGuide';
+import { QuickPauseModal } from './QuickPauseModal';
 import { VirtualKeyboard } from './VirtualKeyboard';
 
 interface TypingStageProps {
@@ -36,10 +34,16 @@ interface TypingStageProps {
 }
 
 const GUIDE_OPTIONS: Array<{ id: GuideLevel; label: string }> = [
-  { id: 'full', label: 'Полный гид' },
-  { id: 'zones', label: 'Только зоны' },
+  { id: 'full', label: 'Гид' },
+  { id: 'zones', label: 'Зоны' },
   { id: 'blind', label: 'Вслепую' },
 ];
+
+const GUIDE_WHISPER: Record<GuideLevel, string> = {
+  full: 'Режим: Гид (подсветка + руки)',
+  zones: 'Режим: Цветовые зоны',
+  blind: 'Режим: Вслепую (без клавиатуры)',
+};
 
 export const TypingStage: React.FC<TypingStageProps> = ({
   lesson,
@@ -51,13 +55,16 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 }) => {
   const {
     settings,
+    isZenMode,
+    setIsZenMode,
     setGuideLevel,
+    cycleGuideLevel,
     toggleEmulateLayout,
+    toggleSpeedUnit,
     recordSession,
     startAdaptivePractice,
     goToNextLesson,
     startLesson,
-    activeProfile,
   } = useApp();
 
   const [cursorIndex, setCursorIndex] = useState(0);
@@ -68,16 +75,20 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   const [layoutMismatchAlert, setLayoutMismatchAlert] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [nowMs, setNowMs] = useState(0);
-  const [hasStarted, setHasStarted] = useState(false);
   const [totalAttempts, setTotalAttempts] = useState(0);
   const [totalErrors, setTotalErrors] = useState(0);
   const [completedAnalysis, setCompletedAnalysis] = useState<SessionAnalysis | null>(null);
+  const [pauseOpen, setPauseOpen] = useState(false);
+  const [guideToast, setGuideToast] = useState<string | null>(null);
+  const [caretPos, setCaretPos] = useState({ x: 0, y: 4, h: 32 });
+  const [lineOffsetY, setLineOffsetY] = useState(0);
 
   const startTimeRef = useRef<number | null>(null);
   const lastEventTimeRef = useRef<number | null>(null);
   const eventsRef = useRef<KeystrokeEvent[]>([]);
   const currentCharRef = useRef<HTMLSpanElement | null>(null);
-  const streamRef = useRef<HTMLDivElement | null>(null);
+  const flowRef = useRef<HTMLDivElement | null>(null);
+  const lastMouseRef = useRef<{ x: number; y: number } | null>(null);
 
   const resetSession = useCallback(() => {
     setCursorIndex(0);
@@ -88,41 +99,72 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     setLayoutMismatchAlert(false);
     setCompletedAnalysis(null);
     setNowMs(0);
-    setHasStarted(false);
     setTotalAttempts(0);
     setTotalErrors(0);
+    setLineOffsetY(0);
+    setIsZenMode(false);
     startTimeRef.current = null;
     lastEventTimeRef.current = null;
     eventsRef.current = [];
-    if (streamRef.current) {
-      streamRef.current.scrollTop = 0;
-    }
-  }, []);
+  }, [setIsZenMode]);
+
+  // Ensure Zen mode resets on unmount
+  useEffect(() => {
+    return () => {
+      setIsZenMode(false);
+    };
+  }, [setIsZenMode]);
 
   // Smooth live timer
   useEffect(() => {
-    if (startTimeRef.current === null || completedAnalysis !== null) return;
+    if (startTimeRef.current === null || completedAnalysis !== null || pauseOpen) return;
     const id = window.setInterval(() => {
       if (startTimeRef.current !== null) {
         setNowMs(performance.now() - startTimeRef.current);
       }
     }, 180);
     return () => clearInterval(id);
-  }, [cursorIndex, completedAnalysis]);
+  }, [cursorIndex, completedAnalysis, pauseOpen]);
 
-  // Auto-scroll active line inside prompt stream
+  // Wake from Auto-Zen when user intentionally moves mouse (>= 8px)
   useEffect(() => {
+    if (isDiagnosticMode) return;
+    const handleMouseMove = (e: MouseEvent) => {
+      const prev = lastMouseRef.current;
+      lastMouseRef.current = { x: e.clientX, y: e.clientY };
+      if (!prev) return;
+      const dist = Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
+      if (dist >= 8) {
+        setIsZenMode(false);
+      }
+    };
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, [isDiagnosticMode, setIsZenMode]);
+
+  // Measure active char position for 75ms gliding caret & smooth line scroll
+  useLayoutEffect(() => {
     const el = currentCharRef.current;
-    const container = streamRef.current;
-    if (!el || !container) return;
-    const offsetTop = el.offsetTop;
-    const targetScroll = Math.max(0, offsetTop - 44);
-    container.scrollTo({ top: targetScroll, behavior: 'smooth' });
-  }, [cursorIndex]);
+    if (!el) return;
+    const lineH = el.offsetHeight || 40;
+    setCaretPos({
+      x: el.offsetLeft,
+      y: el.offsetTop + 4,
+      h: Math.max(26, lineH - 8),
+    });
+    // Keep active line on row 1/2 smoothly inside the 2-line viewport
+    const lineThreshold = lineH * 1.15;
+    if (el.offsetTop > lineThreshold) {
+      setLineOffsetY(el.offsetTop - 4);
+    } else {
+      setLineOffsetY(0);
+    }
+  }, [cursorIndex, lesson.text, settings.guideLevel]);
 
   const finishRun = useCallback(
     (elapsedMs: number) => {
       const analysis = analyzeSession(eventsRef.current, lesson.text, elapsedMs);
+      setIsZenMode(false);
       setCompletedAnalysis(analysis);
       playCompleteChime(settings.soundEnabled);
       if (onComplete) {
@@ -131,13 +173,43 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         recordSession(lesson, analysis);
       }
     },
-    [lesson, onComplete, recordSession, settings.soundEnabled]
+    [lesson, onComplete, recordSession, setIsZenMode, settings.soundEnabled]
   );
 
+  const effectivelyDisabled = disableCapture || completedAnalysis !== null;
+
   useEffect(() => {
-    if (disableCapture || completedAnalysis !== null) return;
+    if (effectivelyDisabled) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Esc toggles pause/level modal cleanly (even while paused)
+      if (e.key === 'Escape' && !isDiagnosticMode) {
+        e.preventDefault();
+        setIsZenMode(false);
+        setPauseOpen((v) => !v);
+        return;
+      }
+
+      if (pauseOpen) {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          resetSession();
+          setPauseOpen(false);
+        }
+        return;
+      }
+
+      // Ctrl + Shift + G -> cycle guide level without moving hands
+      if (e.ctrlKey && e.shiftKey && e.code === 'KeyG' && !isDiagnosticMode) {
+        e.preventDefault();
+        const nextLevel = cycleGuideLevel();
+        setGuideToast(GUIDE_WHISPER[nextLevel]);
+        window.setTimeout(() => {
+          setGuideToast((cur) => (cur === GUIDE_WHISPER[nextLevel] ? null : cur));
+        }, 1400);
+        return;
+      }
+
       // Do not intercept shortcuts or form fields
       const target = e.target as HTMLElement | null;
       if (
@@ -185,7 +257,6 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         return;
       }
 
-      // Only single printable characters (or Space)
       if (e.key.length !== 1) return;
       e.preventDefault();
 
@@ -206,10 +277,14 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         }
       }
 
+      // Activate Auto-Zen once user begins typing
+      if (!isDiagnosticMode) {
+        setIsZenMode(true);
+      }
+
       const now = performance.now();
       if (startTimeRef.current === null) {
         startTimeRef.current = now;
-        setHasStarted(true);
       }
       const timestampMs = now - startTimeRef.current;
       const deltaMs =
@@ -252,7 +327,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         window.setTimeout(() => {
           setErrorKeyCode((prev) => (prev === e.code ? null : prev));
           setCurrentErrorFlash(false);
-        }, 260);
+        }, 240);
       }
     };
 
@@ -274,13 +349,16 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       window.removeEventListener('keyup', handleKeyUp);
     };
   }, [
-    completedAnalysis,
     cursorIndex,
-    disableCapture,
+    cycleGuideLevel,
+    effectivelyDisabled,
     finishRun,
+    isDiagnosticMode,
     lesson.language,
     lesson.text,
+    pauseOpen,
     resetSession,
+    setIsZenMode,
     settings.emulateLayout,
     settings.soundEnabled,
   ]);
@@ -294,16 +372,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     [totalAttempts, totalErrors]
   );
 
-  const hasProfileHistory = Object.keys(activeProfile.keyMetrics).length > 0;
-
-  const badgeClass =
-    lesson.stepKind === 'drill'
-      ? 'step-badge step-badge--drill'
-      : lesson.stepKind === 'combos'
-        ? 'step-badge step-badge--combos'
-        : lesson.stepKind === 'adaptive'
-          ? 'step-badge step-badge--adaptive'
-          : 'step-badge step-badge--practice';
+  const zenHidden = isZenMode && !isDiagnosticMode;
 
   const handleAdaptiveAfterRun = () => {
     if (!completedAnalysis) return;
@@ -319,32 +388,50 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     }
   };
 
+  const showKeyboard = isDiagnosticMode || settings.guideLevel !== 'blind';
+  const slowestBigramsText = completedAnalysis?.weakBigrams
+    .slice(0, 2)
+    .map((b) => `«${b.bigram}»`)
+    .join(', ');
+
   return (
     <div className="typing-workspace">
-      {/* Top Stage Telemetry Bar */}
-      <div className="stage-top-bar">
-        <div className="stage-lesson-meta">
-          <span className={badgeClass}>{lesson.stepLabel}</span>
-          <span className="stage-lesson-title">{lesson.title}</span>
-        </div>
+      {/* Top 2px Viewport Progress Line */}
+      <div className="top-progress-line" aria-hidden="true">
+        <div className="top-progress-line__fill" style={{ width: `${progressPct}%` }} />
+      </div>
+
+      {/* Minimal Context Line above prompt */}
+      <div className={`stage-context-row ${zenHidden ? 'stage-fade--zen' : ''}`}>
+        <span className="stage-lesson-title">{lesson.title}</span>
 
         <div className="stage-telemetry">
-          <div className="telemetry-stat">
-            <span className="telemetry-stat__value tabular" id="live-wpm">
-              {liveWpm}
-            </span>
-            <span className="telemetry-stat__label">WPM</span>
-          </div>
-          <div className="telemetry-stat">
-            <span className="telemetry-stat__value tabular">{liveCpm}</span>
-            <span className="telemetry-stat__label">зн/мин</span>
-          </div>
+          <button
+            type="button"
+            id="speed-metric-btn"
+            className="speed-toggle-stat tabular"
+            onClick={toggleSpeedUnit}
+            title="Нажмите, чтобы переключить WPM / зн/мин"
+          >
+            {settings.speedUnit === 'wpm' ? (
+              <>
+                <span className="telemetry-stat__value">{liveWpm}</span>
+                <span className="telemetry-stat__label">WPM</span>
+              </>
+            ) : (
+              <>
+                <span className="telemetry-stat__value">{liveCpm}</span>
+                <span className="telemetry-stat__label">зн/мин</span>
+              </>
+            )}
+          </button>
+
           <div className="telemetry-stat">
             <span className="telemetry-stat__value tabular" id="live-accuracy">
               {liveAccuracy}%
             </span>
-            <span className="telemetry-stat__label">точность</span>
           </div>
+
           <button
             type="button"
             className="btn-ghost"
@@ -357,25 +444,20 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         </div>
       </div>
 
-      <div className="progress-hairline" aria-hidden="true">
-        <div className="progress-hairline__fill" style={{ width: `${progressPct}%` }} />
-      </div>
-
-      {/* Layout / CapsLock subtle alerts */}
+      {/* Subtle Alerts (CapsLock / Layout mismatch / Guide shortcut toast) */}
       <AnimatePresence>
-        {(layoutMismatchAlert || capsLockOn) && (
+        {(layoutMismatchAlert || capsLockOn || guideToast) && (
           <motion.div
-            initial={{ opacity: 0, y: -6 }}
+            initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
+            exit={{ opacity: 0, y: -4 }}
             style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}
           >
             {layoutMismatchAlert && !settings.emulateLayout && (
               <div className="layout-alert-pill">
                 <AlertTriangle size={14} />
                 <span>
-                  Похоже, активна другая раскладка ОС (нужен{' '}
-                  {lesson.language === 'ru' ? 'RU' : 'EN'}).
+                  Раскладка ОС отличается от {lesson.language === 'ru' ? 'RU' : 'EN'}.
                 </span>
                 <button
                   type="button"
@@ -392,126 +474,150 @@ export const TypingStage: React.FC<TypingStageProps> = ({
             {capsLockOn && (
               <div className="layout-alert-pill">
                 <AlertTriangle size={14} />
-                <span>Включён CapsLock — регистр букв может не совпадать</span>
+                <span>Включён CapsLock</span>
               </div>
+            )}
+            {guideToast && (
+              <div className="whisper-toast">{guideToast}</div>
             )}
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Large Typing Prompt Card */}
+      {/* Boxless Pure Canvas Typing Stream + Smooth Gliding Caret */}
       <motion.div
-        className={`prompt-card ${hasStarted ? 'prompt-card--focused' : ''}`}
+        className="prompt-canvas"
         animate={currentErrorFlash ? { x: [-3, 3, -2, 2, 0] } : { x: 0 }}
-        transition={{ duration: 0.22 }}
+        transition={{ duration: 0.2 }}
       >
-        <div className="prompt-stream" ref={streamRef} id="typing-prompt-stream">
-          {lesson.text.split('').map((ch, idx) => {
-            const isDone = idx < cursorIndex;
-            const isCurrent = idx === cursorIndex;
-            const hadError = errorIndices.has(idx);
-
-            let charClass = 'prompt-char prompt-char--upcoming';
-            if (isDone) {
-              charClass = hadError
-                ? 'prompt-char prompt-char--corrected'
-                : 'prompt-char prompt-char--done';
-            } else if (isCurrent) {
-              charClass = currentErrorFlash
-                ? 'prompt-char prompt-char--current prompt-char--error'
-                : 'prompt-char prompt-char--current';
-            }
-
-            return (
+        <div className="prompt-viewport" id="typing-prompt-stream">
+          <div
+            className="prompt-flow"
+            ref={flowRef}
+            style={{ transform: `translate3d(0, -${lineOffsetY}px, 0)` }}
+          >
+            {cursorIndex < lesson.text.length && (
               <span
-                key={idx}
-                ref={isCurrent ? currentCharRef : undefined}
-                className={charClass}
-              >
-                {ch}
-              </span>
-            );
-          })}
-        </div>
+                className="smooth-caret"
+                aria-hidden="true"
+                style={{
+                  transform: `translate3d(${caretPos.x}px, ${caretPos.y}px, 0)`,
+                  height: `${caretPos.h}px`,
+                }}
+              />
+            )}
 
-        {cursorIndex === 0 && (
-          <div className="prompt-overlay-notice">
-            <span>Начните печатать — таймер запустится автоматически</span>
+            {lesson.text.split('').map((ch, idx) => {
+              const isDone = idx < cursorIndex;
+              const isCurrent = idx === cursorIndex;
+              const hadError = errorIndices.has(idx);
+
+              let charClass = 'prompt-char prompt-char--upcoming';
+              if (isDone) {
+                charClass = hadError
+                  ? 'prompt-char prompt-char--corrected'
+                  : 'prompt-char prompt-char--done';
+              } else if (isCurrent) {
+                charClass = currentErrorFlash
+                  ? 'prompt-char prompt-char--current-err'
+                  : 'prompt-char prompt-char--current';
+              }
+
+              return (
+                <span
+                  key={idx}
+                  ref={isCurrent ? currentCharRef : undefined}
+                  className={charClass}
+                >
+                  {ch}
+                </span>
+              );
+            })}
           </div>
-        )}
+        </div>
       </motion.div>
 
-      {/* Centered Google-Colored Virtual Keyboard + Dual Hand Guide */}
-      <div className="keyboard-stage">
-        <VirtualKeyboard
-          language={lesson.language}
-          mode="practice"
-          guideLevel={isDiagnosticMode ? 'blind' : settings.guideLevel}
-          expectedChar={expectedChar}
-          pressedCodes={pressedCodes}
-          errorCode={errorKeyCode}
-        />
+      {/* Flat Monochrome Keyboard + Translucent Hand Overlay (hidden cleanly in Blind mode) */}
+      <AnimatePresence>
+        {showKeyboard && (
+          <motion.div
+            className="keyboard-stage"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <VirtualKeyboard
+              language={lesson.language}
+              mode="practice"
+              guideLevel={isDiagnosticMode ? 'blind' : settings.guideLevel}
+              expectedChar={isDiagnosticMode ? null : expectedChar}
+              pressedCodes={pressedCodes}
+              errorCode={errorKeyCode}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-        <AnimatePresence>
-          {!isDiagnosticMode && settings.guideLevel === 'full' && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              style={{ width: '100%', display: 'flex', justifyContent: 'center', overflow: 'hidden' }}
-            >
-              <HandGuide language={lesson.language} expectedChar={expectedChar} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Bottom Minimal Controls */}
+      {/* Minimal Text Footer Controls (fades out cleanly in Auto-Zen) */}
       {!isDiagnosticMode && (
-        <div className="stage-controls">
-          <div className="segmented-control" role="group" aria-label="Режим подсказок">
-            {GUIDE_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                className={`segmented-control__btn ${
-                  settings.guideLevel === opt.id ? 'segmented-control__btn--active' : ''
-                }`}
-                onClick={() => setGuideLevel(opt.id)}
-              >
-                {opt.label}
-              </button>
+        <div className={`stage-text-footer ${zenHidden ? 'stage-fade--zen' : ''}`}>
+          <div className="text-footer-group" role="group" aria-label="Режим подсказок">
+            {GUIDE_OPTIONS.map((opt, idx) => (
+              <React.Fragment key={opt.id}>
+                {idx > 0 && <span className="text-footer-dot">·</span>}
+                <button
+                  type="button"
+                  id={`guide-mode-${opt.id}`}
+                  className={`text-footer-btn ${
+                    settings.guideLevel === opt.id ? 'text-footer-btn--active' : ''
+                  }`}
+                  onClick={() => setGuideLevel(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              </React.Fragment>
             ))}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              id="emulate-layout-btn"
-              className={`toggle-chip ${settings.emulateLayout ? 'toggle-chip--on' : ''}`}
-              onClick={toggleEmulateLayout}
-              title="Автоматически преобразовывать физические нажатия в язык активного профиля"
-            >
-              <Keyboard size={14} />
-              <span>Авто-раскладка: {settings.emulateLayout ? 'Вкл' : 'Выкл'}</span>
-            </button>
+          <span className="text-footer-sep">|</span>
 
-            {hasProfileHistory && lesson.stepKind !== 'adaptive' && (
-              <button
-                type="button"
-                className="toggle-chip"
-                onClick={startAdaptivePractice}
-              >
-                <Target size={14} />
-                <span>Слабые места</span>
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            id="emulate-layout-btn"
+            className={`text-footer-btn ${
+              settings.emulateLayout ? 'text-footer-btn--accent' : ''
+            }`}
+            onClick={toggleEmulateLayout}
+            title="Маппинг физических клавиш независимо от раскладки ОС"
+          >
+            Авто-раскладка{settings.emulateLayout ? ' (вкл)' : ''}
+          </button>
+
+          <span className="text-footer-sep">|</span>
+
+          <button
+            type="button"
+            id="weak-spots-btn"
+            className="text-footer-btn"
+            onClick={startAdaptivePractice}
+          >
+            Слабые места
+          </button>
         </div>
       )}
 
-      {/* Session Completion Modal Overlay (Normal training mode) */}
+      {/* Esc Quick Pause & Level Switcher Modal */}
+      <AnimatePresence>
+        {pauseOpen && !isDiagnosticMode && (
+          <QuickPauseModal
+            onResume={() => setPauseOpen(false)}
+            onRestart={resetSession}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Session Completion Modal Overlay */}
       <AnimatePresence>
         {completedAnalysis && !isDiagnosticMode && (
           <motion.div
@@ -527,13 +633,13 @@ export const TypingStage: React.FC<TypingStageProps> = ({
               exit={{ opacity: 0, scale: 0.96, y: 8 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                 <div>
                   <span className="step-badge step-badge--practice" style={{ marginBottom: 10 }}>
                     <Sparkles size={13} />
                     <span>Сессия завершена</span>
                   </span>
-                  <h2 style={{ fontSize: '1.5rem' }}>{lesson.title}</h2>
+                  <h2 style={{ fontSize: '1.45rem' }}>{lesson.title}</h2>
                 </div>
 
                 <div className="stats-strip" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
@@ -561,7 +667,6 @@ export const TypingStage: React.FC<TypingStageProps> = ({
                   </div>
                 </div>
 
-                {/* Speed Timeline Sparkline */}
                 {completedAnalysis.wpmTimeline.length >= 2 && (
                   <div className="surface-card" style={{ padding: '14px 16px' }}>
                     <div
@@ -583,7 +688,6 @@ export const TypingStage: React.FC<TypingStageProps> = ({
                   </div>
                 )}
 
-                {/* Weak spots detected during run */}
                 {(completedAnalysis.weakBigrams.length > 0 || completedAnalysis.weakKeys.length > 0) && (
                   <div className="two-col-grid">
                     <div className="surface-card" style={{ padding: '14px 16px' }}>
@@ -604,7 +708,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 
                     <div className="surface-card" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.82rem', fontWeight: 560, marginBottom: 8, color: 'var(--ink-primary)' }}>
-                        Замедления в связках
+                        Медленные сочетания
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         {completedAnalysis.weakBigrams.slice(0, 3).map((item) => (
@@ -628,7 +732,9 @@ export const TypingStage: React.FC<TypingStageProps> = ({
                     </button>
                     <button type="button" className="btn-secondary" onClick={handleAdaptiveAfterRun}>
                       <Target size={15} />
-                      <span>Отработать ошибки</span>
+                      <span>
+                        {slowestBigramsText ? `Отработать ${slowestBigramsText}` : 'Отработать ошибки'}
+                      </span>
                     </button>
                   </div>
 
@@ -675,7 +781,7 @@ const Sparkline: React.FC<{ values: number[] }> = ({ values }) => {
     <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height: 54, overflow: 'visible' }}>
       <polyline
         fill="none"
-        stroke="#4285F4"
+        stroke="var(--zone-index)"
         strokeWidth="2.5"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -684,11 +790,8 @@ const Sparkline: React.FC<{ values: number[] }> = ({ values }) => {
       {values.map((val, idx) => {
         const x = (idx / Math.max(1, values.length - 1)) * (width - 12) + 6;
         const y = height - 8 - ((val - min) / span) * (height - 16);
-        return <circle key={idx} cx={x} cy={y} r="3" fill="#121317" />;
+        return <circle key={idx} cx={x} cy={y} r="3" fill="var(--ink-primary)" />;
       })}
     </svg>
   );
 };
-
-// Re-export ChevronRight safely if used later
-export { ChevronRight };

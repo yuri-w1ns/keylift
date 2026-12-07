@@ -97,6 +97,23 @@ function createInitialPersistedState(): PersistedState {
       soundEnabled: true,
       emulateLayout: false,
       onboardingCompleted: false,
+      theme: 'light',
+      speedUnit: 'wpm',
+    },
+  };
+}
+
+function loadNormalizedState(): PersistedState {
+  const fallback = createInitialPersistedState();
+  const loaded = storageAdapter.loadState();
+  if (!loaded) return fallback;
+  return {
+    ...loaded,
+    settings: {
+      ...fallback.settings,
+      ...loaded.settings,
+      theme: loaded.settings?.theme ?? 'light',
+      speedUnit: loaded.settings?.speedUnit ?? 'wpm',
     },
   };
 }
@@ -117,9 +134,11 @@ interface AppContextValue {
   activeLesson: Lesson;
   showBootLoader: boolean;
   showOnboarding: boolean;
+  isZenMode: boolean;
   streakDays: number;
   todayMinutes: number;
   setActiveView: (view: AppView) => void;
+  setIsZenMode: (zen: boolean) => void;
   finishBootLoader: () => void;
   replayBootLoader: () => void;
   openOnboarding: () => void;
@@ -134,8 +153,11 @@ interface AppContextValue {
   updateProfile: (profileId: string, patch: Partial<CreateProfileInput>) => void;
   deleteProfile: (profileId: string) => void;
   setGuideLevel: (level: GuideLevel) => void;
+  cycleGuideLevel: () => GuideLevel;
   toggleSound: () => void;
   toggleEmulateLayout: () => void;
+  toggleTheme: () => void;
+  toggleSpeedUnit: () => void;
   recordSession: (lesson: Lesson, analysis: SessionAnalysis) => void;
   recordDiagnostic: (report: DiagnosticReport) => void;
   loadDemoHistoryForActiveProfile: () => void;
@@ -147,9 +169,7 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [persisted, setPersisted] = useState<PersistedState>(() => {
-    return storageAdapter.loadState() ?? createInitialPersistedState();
-  });
+  const [persisted, setPersisted] = useState<PersistedState>(() => loadNormalizedState());
 
   const activeProfile = useMemo(() => {
     return (
@@ -157,11 +177,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   }, [persisted.profiles, persisted.activeProfileId]);
 
-  const [activeView, setActiveView] = useState<AppView>('train');
+  const [activeView, setActiveViewState] = useState<AppView>('train');
   const [showBootLoader, setShowBootLoader] = useState<boolean>(true);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(
     () => !persisted.settings.onboardingCompleted
   );
+  const [isZenMode, setIsZenMode] = useState<boolean>(false);
   const [activeLesson, setActiveLesson] = useState<Lesson>(() =>
     getRecommendedLessonForLevel(activeProfile.language, activeProfile.level)
   );
@@ -171,15 +192,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     storageAdapter.saveState(persisted);
   }, [persisted]);
 
+  // Sync light / dark theme attribute on root <html>
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = persisted.settings.theme;
+    }
+  }, [persisted.settings.theme]);
+
+  const setActiveView = useCallback((view: AppView) => {
+    setIsZenMode(false);
+    setActiveViewState(view);
+  }, []);
+
   const finishBootLoader = useCallback(() => {
     setShowBootLoader(false);
   }, []);
 
   const replayBootLoader = useCallback(() => {
+    setIsZenMode(false);
     setShowBootLoader(true);
   }, []);
 
   const openOnboarding = useCallback(() => {
+    setIsZenMode(false);
     setShowOnboarding(true);
   }, []);
 
@@ -192,6 +227,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const switchProfile = useCallback((profileId: string) => {
+    setIsZenMode(false);
     setPersisted((prev) => {
       const target = prev.profiles.find((p) => p.id === profileId);
       if (!target) return prev;
@@ -204,6 +240,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const completeOnboardingWithLevel = useCallback((lang: Language, level: SkillLevel) => {
+    setIsZenMode(false);
     setPersisted((prev) => {
       // Find matching language profile or update active profile language
       const matching = prev.profiles.find((p) => p.language === lang) ?? prev.profiles[0];
@@ -222,41 +259,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     });
     setActiveLesson(getRecommendedLessonForLevel(lang, level));
-    setActiveView('train');
+    setActiveViewState('train');
     setShowOnboarding(false);
   }, []);
 
   const startLesson = useCallback((lesson: Lesson) => {
+    setIsZenMode(false);
     setActiveLesson(lesson);
-    setActiveView('train');
+    setActiveViewState('train');
   }, []);
 
   const startAdaptivePractice = useCallback(() => {
-    const weakKeys = Object.entries(activeProfile.keyMetrics)
-      .filter(([k]) => k !== ' ')
-      .sort((a, b) => {
-        const aScore = (a[1].errors / Math.max(1, a[1].hits)) * 800 + a[1].totalTimeMs / Math.max(1, a[1].hits);
-        const bScore = (b[1].errors / Math.max(1, b[1].hits)) * 800 + b[1].totalTimeMs / Math.max(1, b[1].hits);
-        return bScore - aScore;
-      })
-      .slice(0, 4)
-      .map(([k]) => k);
-
+    setIsZenMode(false);
     const weakBigrams = Object.entries(activeProfile.bigramMetrics)
+      .filter(([, s]) => s.hits >= 1)
       .sort((a, b) => {
-        const aScore = (a[1].errors / Math.max(1, a[1].hits)) * 800 + a[1].totalTimeMs / Math.max(1, a[1].hits);
-        const bScore = (b[1].errors / Math.max(1, b[1].hits)) * 800 + b[1].totalTimeMs / Math.max(1, b[1].hits);
-        return bScore - aScore;
+        const aLat = a[1].totalTimeMs / Math.max(1, a[1].hits);
+        const bLat = b[1].totalTimeMs / Math.max(1, b[1].hits);
+        const aErr = (a[1].errors / Math.max(1, a[1].hits)) * 450;
+        const bErr = (b[1].errors / Math.max(1, b[1].hits)) * 450;
+        return bLat + bErr - (aLat + aErr);
       })
       .slice(0, 3)
       .map(([bg]) => bg);
 
+    const weakKeys = Object.entries(activeProfile.keyMetrics)
+      .filter(([k]) => k !== ' ')
+      .sort((a, b) => {
+        const aLat = a[1].totalTimeMs / Math.max(1, a[1].hits);
+        const bLat = b[1].totalTimeMs / Math.max(1, b[1].hits);
+        const aErr = (a[1].errors / Math.max(1, a[1].hits)) * 500;
+        const bErr = (b[1].errors / Math.max(1, b[1].hits)) * 500;
+        return bLat + bErr - (aLat + aErr);
+      })
+      .slice(0, 4)
+      .map(([k]) => k);
+
     const drill = buildAdaptiveDrill(activeProfile.language, weakKeys, weakBigrams);
     setActiveLesson(drill);
-    setActiveView('train');
+    setActiveViewState('train');
   }, [activeProfile]);
 
   const startFreeSprint = useCallback(() => {
+    setIsZenMode(false);
     const lang = activeProfile.language;
     const pool = lang === 'ru' ? FREE_SPRINT_TEXTS_RU : FREE_SPRINT_TEXTS_EN;
     const text = pool[Math.floor(Math.random() * pool.length)];
@@ -273,10 +318,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       text,
     };
     setActiveLesson(sprintLesson);
-    setActiveView('train');
+    setActiveViewState('train');
   }, [activeProfile.language]);
 
   const goToNextLesson = useCallback(() => {
+    setIsZenMode(false);
     const all = getAllLessons(activeProfile.language);
     const idx = all.findIndex((l) => l.id === activeLesson.id);
     if (idx >= 0 && idx + 1 < all.length) {
@@ -351,6 +397,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   }, []);
 
+  const cycleGuideLevel = useCallback((): GuideLevel => {
+    const order: GuideLevel[] = ['full', 'zones', 'blind'];
+    const current = persisted.settings.guideLevel;
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    setPersisted((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, guideLevel: next },
+    }));
+    return next;
+  }, [persisted.settings.guideLevel]);
+
   const toggleSound = useCallback(() => {
     setPersisted((prev) => ({
       ...prev,
@@ -362,6 +419,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPersisted((prev) => ({
       ...prev,
       settings: { ...prev.settings, emulateLayout: !prev.settings.emulateLayout },
+    }));
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setPersisted((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        theme: prev.settings.theme === 'light' ? 'dark' : 'light',
+      },
+    }));
+  }, []);
+
+  const toggleSpeedUnit = useCallback(() => {
+    setPersisted((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        speedUnit: prev.settings.speedUnit === 'wpm' ? 'cpm' : 'wpm',
+      },
     }));
   }, []);
 
@@ -553,9 +630,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     activeLesson,
     showBootLoader,
     showOnboarding,
+    isZenMode,
     streakDays,
     todayMinutes,
     setActiveView,
+    setIsZenMode,
     finishBootLoader,
     replayBootLoader,
     openOnboarding,
@@ -570,8 +649,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updateProfile,
     deleteProfile,
     setGuideLevel,
+    cycleGuideLevel,
     toggleSound,
     toggleEmulateLayout,
+    toggleTheme,
+    toggleSpeedUnit,
     recordSession,
     recordDiagnostic,
     loadDemoHistoryForActiveProfile,

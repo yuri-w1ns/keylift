@@ -5,7 +5,9 @@ import {
   ChevronDown,
   Keyboard,
   Layers,
+  Moon,
   Plus,
+  Sun,
   User,
   Volume2,
   VolumeX,
@@ -34,7 +36,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile }) => {
     setActiveView,
     switchProfile,
     settings,
+    isZenMode,
     toggleSound,
+    toggleTheme,
   } = useApp();
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -50,64 +54,68 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile }) => {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  return (
-    <header className="site-header">
-      <div className="site-header__inner">
-        <button
-          type="button"
-          className="brand-btn"
-          onClick={() => setActiveView('train')}
-          title="Перейти к тренировке"
-        >
-          <LogoMark size={26} />
-          <span className="brand-wordmark">Keylift</span>
-        </button>
+  const hideInZen = isZenMode && activeView === 'train';
 
-        <nav className="header-nav" aria-label="Основная навигация">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeView === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                id={`nav-${item.id}`}
-                className={`header-nav__item ${isActive ? 'header-nav__item--active' : ''}`}
-                onClick={() => setActiveView(item.id)}
-              >
-                {isActive && (
-                  <motion.span
-                    layoutId="activeNavPill"
-                    className="header-nav__pill"
-                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                  />
-                )}
-                <Icon size={15} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+  return (
+    <header className={`site-header ${hideInZen ? 'site-header--zen' : ''}`}>
+      <div className="site-header__inner">
+        <div className="header-left-group">
+          <button
+            type="button"
+            className="brand-btn"
+            onClick={() => setActiveView('train')}
+            title="Перейти к тренировке"
+          >
+            <LogoMark size={22} />
+            <span className="brand-wordmark">Keylift</span>
+          </button>
+
+          <nav className="header-nav" aria-label="Основная навигация">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  id={`nav-${item.id}`}
+                  className={`header-nav__item ${isActive ? 'header-nav__item--active' : ''}`}
+                  onClick={() => setActiveView(item.id)}
+                >
+                  <Icon size={15} />
+                  <span>{item.label}</span>
+                  {isActive && (
+                    <motion.span
+                      layoutId="navUnderline"
+                      className="header-nav__underline"
+                      transition={{ type: 'spring', stiffness: 480, damping: 36 }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
         <div className="header-actions">
           <div className="profile-chip-wrap" ref={wrapRef}>
             <button
               type="button"
               id="profile-switcher-btn"
-              className="profile-chip"
+              className="profile-trigger"
               onClick={() => setDropdownOpen((v) => !v)}
               aria-expanded={dropdownOpen}
               aria-haspopup="menu"
+              title={`Активный профиль: ${activeProfile.name}`}
             >
               <span
                 className="profile-chip__dot"
                 style={{ backgroundColor: activeProfile.accentColor }}
               />
-              <span className="profile-chip__lang">
+              <span className="profile-trigger__lang">
                 {activeProfile.language.toUpperCase()}
               </span>
-              <span className="profile-chip__name">{activeProfile.name}</span>
-              <ChevronDown size={14} style={{ color: 'var(--ink-muted)' }} />
+              <ChevronDown size={13} style={{ color: 'var(--ink-muted)' }} />
             </button>
 
             <AnimatePresence>
@@ -174,12 +182,23 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile }) => {
           <button
             type="button"
             id="sound-toggle-btn"
-            className="icon-btn"
+            className="icon-btn-flat"
             onClick={toggleSound}
             title={settings.soundEnabled ? 'Отключить звук клавиш' : 'Включить звук клавиш'}
             aria-label={settings.soundEnabled ? 'Отключить звук клавиш' : 'Включить звук клавиш'}
           >
             {settings.soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
+          </button>
+
+          <button
+            type="button"
+            id="theme-toggle-btn"
+            className="icon-btn-flat"
+            onClick={toggleTheme}
+            title={settings.theme === 'light' ? 'Тёмная тема' : 'Светлая тема'}
+            aria-label={settings.theme === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему'}
+          >
+            {settings.theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
           </button>
         </div>
       </div>

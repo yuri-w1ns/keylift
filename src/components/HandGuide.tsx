@@ -3,7 +3,7 @@ import React, { useMemo } from 'react';
 import { FINGER_META, findKeyForChar } from '../data/keyboardLayouts';
 import type { FingerId, Language } from '../types';
 
-interface HandGuideProps {
+interface HandOverlayProps {
   language: Language;
   expectedChar: string | null;
 }
@@ -17,40 +17,47 @@ interface FingerShape {
   rotate?: number;
 }
 
+// Aligned to 15u ANSI home row: Ф/A(15%) Ы/S(21.7%) В/D(28.3%) А/F(35%)
 const LEFT_FINGERS: FingerShape[] = [
-  { id: 'l-pinky', x: 14, y: 26, w: 18, h: 42 },
-  { id: 'l-ring', x: 37, y: 12, w: 18, h: 52 },
-  { id: 'l-middle', x: 60, y: 4, w: 19, h: 58 },
-  { id: 'l-index', x: 84, y: 12, w: 19, h: 52 },
-  { id: 'l-thumb', x: 112, y: 46, w: 20, h: 36, rotate: 28 },
+  { id: 'l-pinky', x: 11, y: 34, w: 22, h: 66 },
+  { id: 'l-ring', x: 54, y: 16, w: 22, h: 82 },
+  { id: 'l-middle', x: 96, y: 6, w: 23, h: 92 },
+  { id: 'l-index', x: 138, y: 16, w: 23, h: 82 },
+  { id: 'l-thumb', x: 176, y: 78, w: 25, h: 46, rotate: 28 },
 ];
 
+// Aligned to 15u ANSI home row: О/J(55%) Л/K(61.7%) Д/L(68.3%) Ж/;(75%)
 const RIGHT_FINGERS: FingerShape[] = [
-  { id: 'r-thumb', x: 18, y: 46, w: 20, h: 36, rotate: -28 },
-  { id: 'r-index', x: 47, y: 12, w: 19, h: 52 },
-  { id: 'r-middle', x: 71, y: 4, w: 19, h: 58 },
-  { id: 'r-ring', x: 95, y: 12, w: 18, h: 52 },
-  { id: 'r-pinky', x: 118, y: 26, w: 18, h: 42 },
+  { id: 'r-thumb', x: 9, y: 78, w: 25, h: 46, rotate: -28 },
+  { id: 'r-index', x: 31, y: 16, w: 23, h: 82 },
+  { id: 'r-middle', x: 73, y: 6, w: 23, h: 92 },
+  { id: 'r-ring', x: 115, y: 16, w: 22, h: 82 },
+  { id: 'r-pinky', x: 158, y: 34, w: 22, h: 66 },
 ];
 
-function renderHandSvg(
+function renderTranslucentHand(
   fingers: FingerShape[],
   palmX: number,
+  sideClass: string,
   activeSet: Set<FingerId>,
   label: string
 ) {
   return (
-    <svg className="hand-svg" viewBox="0 0 154 96" aria-label={label}>
-      {/* Minimalist palm base */}
+    <svg
+      className={`hand-overlay-svg ${sideClass}`}
+      viewBox="0 0 210 150"
+      aria-label={label}
+    >
       <rect
         x={palmX}
-        y="56"
-        width="88"
-        height="34"
-        rx="16"
-        fill="#F8F9FA"
-        stroke="#E8EAED"
-        strokeWidth="1.5"
+        y="96"
+        width="148"
+        height="46"
+        rx="22"
+        fill="none"
+        stroke="var(--ink-muted)"
+        strokeOpacity="0.14"
+        strokeWidth="1.4"
       />
       {fingers.map((f) => {
         const meta = FINGER_META[f.id];
@@ -62,8 +69,8 @@ function renderHandSvg(
         return (
           <motion.g
             key={f.id}
-            animate={{ y: isActive ? -6 : 0 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            animate={{ y: isActive ? -5 : 0 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 28 }}
           >
             <rect
               x={f.x}
@@ -72,18 +79,19 @@ function renderHandSvg(
               height={f.h}
               rx={f.w / 2}
               transform={transform}
-              fill={isActive ? meta.hex : '#FFFFFF'}
-              stroke={isActive ? meta.hex : '#DADCE0'}
-              strokeWidth={isActive ? 2 : 1.4}
-              opacity={isActive ? 1 : 0.88}
+              fill={isActive ? meta.hex : 'transparent'}
+              fillOpacity={isActive ? 0.16 : 0}
+              stroke={isActive ? meta.hex : 'var(--ink-muted)'}
+              strokeOpacity={isActive ? 0.72 : 0.16}
+              strokeWidth={isActive ? 2 : 1.3}
             />
-            {!isActive && (
+            {isActive && (
               <circle
                 cx={cx}
-                cy={f.y + 8}
-                r="2.4"
+                cy={f.y + 11}
+                r="4"
                 fill={meta.hex}
-                opacity="0.65"
+                fillOpacity="0.88"
                 transform={transform}
               />
             )}
@@ -94,56 +102,23 @@ function renderHandSvg(
   );
 }
 
-export const HandGuide: React.FC<HandGuideProps> = ({ language, expectedChar }) => {
-  const info = useMemo(() => {
-    if (!expectedChar) return null;
+export const HandOverlay: React.FC<HandOverlayProps> = ({ language, expectedChar }) => {
+  const activeSet = useMemo(() => {
+    const set = new Set<FingerId>();
+    if (!expectedChar) return set;
     const lookup = findKeyForChar(expectedChar, language);
-    if (!lookup) return null;
-
-    const active = new Set<FingerId>([lookup.key.finger]);
+    if (!lookup) return set;
+    set.add(lookup.key.finger);
     if (lookup.shiftFinger) {
-      active.add(lookup.shiftFinger);
+      set.add(lookup.shiftFinger);
     }
-
-    const mainMeta = FINGER_META[lookup.key.finger];
-    const shiftMeta = lookup.shiftFinger ? FINGER_META[lookup.shiftFinger] : null;
-    const displayChar = expectedChar === ' ' ? (language === 'ru' ? 'Пробел' : 'Space') : expectedChar;
-
-    return {
-      active,
-      mainMeta,
-      shiftMeta,
-      displayChar,
-    };
+    return set;
   }, [expectedChar, language]);
 
-  const activeSet = info?.active ?? new Set<FingerId>();
-
   return (
-    <div className="hand-guide">
-      <div className="hand-svg-wrap hand-svg-wrap--left">
-        {renderHandSvg(LEFT_FINGERS, 14, activeSet, 'Левая рука')}
-      </div>
-
-      {info ? (
-        <div className="hand-instruction-pill">
-          <span
-            className="hand-instruction-dot"
-            style={{ backgroundColor: info.mainMeta.hex }}
-          />
-          <span>
-            {info.shiftMeta ? `${info.shiftMeta.shortNameRu} (Shift) + ` : ''}
-            {info.mainMeta.nameRu}
-          </span>
-          <span className="hand-instruction-key">{info.displayChar}</span>
-        </div>
-      ) : (
-        <div className="hand-instruction-pill">Нажмите любую клавишу для начала</div>
-      )}
-
-      <div className="hand-svg-wrap hand-svg-wrap--right">
-        {renderHandSvg(RIGHT_FINGERS, 48, activeSet, 'Правая рука')}
-      </div>
+    <div className="hand-overlay" aria-hidden="true">
+      {renderTranslucentHand(LEFT_FINGERS, 14, 'hand-overlay-svg--left', activeSet, 'Левая рука')}
+      {renderTranslucentHand(RIGHT_FINGERS, 32, 'hand-overlay-svg--right', activeSet, 'Правая рука')}
     </div>
   );
 };

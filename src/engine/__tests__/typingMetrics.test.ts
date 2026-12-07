@@ -105,17 +105,19 @@ describe('analyzeSession and evaluateDiagnostic', () => {
 });
 
 describe('adaptiveDrill and keyboard layouts', () => {
-  it('builds targeted drills containing weak keys and bigrams', () => {
-    const ruDrill = buildAdaptiveDrill('ru', ['ж', 'х'], ['ст', 'пр']);
+  it('builds targeted drills prioritizing slow bigrams and weak keys', () => {
+    const ruDrill = buildAdaptiveDrill('ru', ['ж', 'х'], ['пр', 'ст']);
     expect(ruDrill.language).toBe('ru');
     expect(ruDrill.stepKind).toBe('adaptive');
-    expect(ruDrill.text).toContain('ж');
+    expect(ruDrill.title).toContain('пр');
+    expect(ruDrill.text).toContain('пр');
     expect(ruDrill.text).toContain('ст');
 
     const enDrill = buildAdaptiveDrill('en', ['q', 'z'], ['th', 'qu']);
     expect(enDrill.language).toBe('en');
-    expect(enDrill.text).toContain('q');
+    expect(enDrill.title).toContain('th');
     expect(enDrill.text).toContain('th');
+    expect(enDrill.text).toContain('qu');
   });
 
   it('uses opposite-hand Shift and maps physical keys cleanly for RU and EN', () => {
