@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DIAGNOSTIC_TEXT_EN,
+  getAllLessonsEn,
+} from '../../data/curriculumEn';
+import {
+  DIAGNOSTIC_TEXT_RU,
+  getAllLessonsRu,
+} from '../../data/curriculumRu';
+import { emulateCharFromCode, findKeyForChar } from '../../data/keyboardLayouts';
+import type { KeystrokeEvent } from '../../types';
+import { buildAdaptiveDrill } from '../adaptiveDrill';
+import {
+  analyzeSession,
+  calculateAccuracy,
+  calculateCpm,
+  calculateRhythmConsistency,
+  calculateWpm,
+  evaluateDiagnostic,
+} from '../typingMetrics';
+
+describe('typingMetrics core math', () => {
+  it('computes WPM and CPM accurately', () => {
+    // 250 chars in 60 seconds = 50 WPM, 250 CPM
+    expect(calculateWpm(250, 60000)).toBe(50);
+    expect(calculateCpm(250, 60000)).toBe(250);
+    expect(calculateWpm(0, 60000)).toBe(0);
+    expect(calculateWpm(100, 0)).toBe(0);
+  });
+
+  it('computes accuracy bounded 0..100', () => {
+    expect(calculateAccuracy(100, 0)).toBe(100);
+    expect(calculateAccuracy(100, 10)).toBe(90);
+    expect(calculateAccuracy(0, 0)).toBe(100);
+  });
+
+  it('scores consistent key intervals higher than erratic intervals', () => {
+    const steady = Array.from({ length: 15 }, (_, i) => 140 + (i % 2) * 10);
+    const erratic = [80, 650, 90, 820, 110, 740, 95, 900, 120, 690, 85, 760];
+    expect(calculateRhythmConsistency(steady)).toBeGreaterThan(
+      calculateRhythmConsistency(erratic)
+    );
+  });
+});
+
+describe('analyzeSession and evaluateDiagnostic', () => {
+  function makeEventsForText(text: string, baseMs: number, slowWord?: string, errIdx?: number): KeystrokeEvent[] {
+    const events: KeystrokeEvent[] = [];
+    let t = 0;
+    const slowStart = slowWord ? text.indexOf(slowWord) : -1;
+    const slowEnd = slowWord && slowStart >= 0 ? slowStart + slowWord.length : -1;
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      const delta = i >= slowStart && i < slowEnd ? baseMs * 2.4 : baseMs;
+      t += i === 0 ? 0 : delta;
+
+      if (errIdx === i) {
+        events.push({
+          index: i,
+          expected: ch,
+          actual: '*',
+          code: 'KeyX',
+          correct: false,
+          timestampMs: t,
+          deltaMs: delta,
+        });
+        t += baseMs;
+      }
+
+      events.push({
+        index: i,
+        expected: ch,
+        actual: ch,
+        code: 'KeyA',
+        correct: true,
+        timestampMs: t,
+        deltaMs: i === 0 ? 0 : delta,
+      });
+    }
+    return events;
+  }
+
+  it('detects slow words, bigrams, and classifies diagnostic levels accurately', () => {
+    const text = 'просто работа ритм скорость';
+    const slowEvents = makeEventsForText(text, 620, 'скорость', 20);
+    const slowElapsed = slowEvents[slowEvents.length - 1].timestampMs;
+    const slowAnalysis = analyzeSession(slowEvents, text, slowElapsed);
+    const slowReport = evaluateDiagnostic(slowAnalysis, 'ru');
+
+    expect(slowReport.assignedLevel).toBe('zero');
+    expect(slowReport.recommendedModuleIndex).toBe(1);
+    expect(slowAnalysis.slowWords.some((w) => w.word === 'скорость')).toBe(true);
+    expect(Object.keys(slowAnalysis.bigramStats).length).toBeGreaterThan(5);
+
+    const fastText = 'calm steady rhythm builds lasting speed and accuracy across every row.';
+    const fastEvents = makeEventsForText(fastText, 190);
+    const fastElapsed = fastEvents[fastEvents.length - 1].timestampMs;
+    const fastAnalysis = analyzeSession(fastEvents, fastText, fastElapsed);
+    const fastReport = evaluateDiagnostic(fastAnalysis, 'en');
+
+    expect(fastReport.assignedLevel).toBe('advanced');
+    expect(fastReport.recommendedModuleIndex).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('adaptiveDrill and keyboard layouts', () => {
+  it('builds targeted drills containing weak keys and bigrams', () => {
+    const ruDrill = buildAdaptiveDrill('ru', ['ж', 'х'], ['ст', 'пр']);
+    expect(ruDrill.language).toBe('ru');
+    expect(ruDrill.stepKind).toBe('adaptive');
+    expect(ruDrill.text).toContain('ж');
+    expect(ruDrill.text).toContain('ст');
+
+    const enDrill = buildAdaptiveDrill('en', ['q', 'z'], ['th', 'qu']);
+    expect(enDrill.language).toBe('en');
+    expect(enDrill.text).toContain('q');
+    expect(enDrill.text).toContain('th');
+  });
+
+  it('uses opposite-hand Shift and maps physical keys cleanly for RU and EN', () => {
+    const upperA = findKeyForChar('А', 'ru');
+    expect(upperA?.key.code).toBe('KeyF');
+    expect(upperA?.requiresShift).toBe(true);
+    expect(upperA?.shiftKeyCode).toBe('ShiftRight');
+
+    const upperJ = findKeyForChar('J', 'en');
+    expect(upperJ?.key.code).toBe('KeyJ');
+    expect(upperJ?.requiresShift).toBe(true);
+    expect(upperJ?.shiftKeyCode).toBe('ShiftLeft');
+
+    expect(emulateCharFromCode('KeyF', false, 'ru')).toBe('а');
+    expect(emulateCharFromCode('KeyF', true, 'ru')).toBe('А');
+    expect(emulateCharFromCode('Slash', true, 'ru')).toBe(',');
+    expect(emulateCharFromCode('KeyF', false, 'en')).toBe('f');
+  });
+
+  it('ensures every character in RU and EN curricula and diagnostics maps to a physical key', () => {
+    const ruLessons = getAllLessonsRu();
+    expect(ruLessons).toHaveLength(24);
+    for (const lesson of ruLessons) {
+      for (const ch of lesson.text) {
+        expect(findKeyForChar(ch, 'ru'), `RU lesson ${lesson.id} char '${ch}'`).not.toBeNull();
+      }
+    }
+    for (const ch of DIAGNOSTIC_TEXT_RU) {
+      expect(findKeyForChar(ch, 'ru'), `RU diagnostic char '${ch}'`).not.toBeNull();
+    }
+
+    const enLessons = getAllLessonsEn();
+    expect(enLessons).toHaveLength(24);
+    for (const lesson of enLessons) {
+      for (const ch of lesson.text) {
+        expect(findKeyForChar(ch, 'en'), `EN lesson ${lesson.id} char '${ch}'`).not.toBeNull();
+      }
+    }
+    for (const ch of DIAGNOSTIC_TEXT_EN) {
+      expect(findKeyForChar(ch, 'en'), `EN diagnostic char '${ch}'`).not.toBeNull();
+    }
+  });
+});

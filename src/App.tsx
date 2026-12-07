@@ -1,0 +1,130 @@
+import { AnimatePresence, motion } from 'framer-motion';
+import React, { useState } from 'react';
+import { BootLoader } from './components/BootLoader';
+import { CurriculumView } from './components/CurriculumView';
+import { DiagnosticView } from './components/DiagnosticView';
+import { Header } from './components/Header';
+import { OnboardingModal } from './components/OnboardingModal';
+import { ProfileModal } from './components/ProfileModal';
+import { ProfileView } from './components/ProfileView';
+import { TypingStage } from './components/TypingStage';
+import { AppProvider, useApp } from './store/AppContext';
+
+const ViewShell: React.FC = () => {
+  const {
+    profiles,
+    activeProfile,
+    activeView,
+    activeLesson,
+    showBootLoader,
+    showOnboarding,
+    finishBootLoader,
+    createProfile,
+    updateProfile,
+    deleteProfile,
+  } = useApp();
+
+  const [profileModal, setProfileModal] = useState<'create' | 'edit' | null>(null);
+
+  const modalOpen = showBootLoader || showOnboarding || profileModal !== null;
+
+  return (
+    <div className="app-shell">
+      <AnimatePresence>
+        {showBootLoader && <BootLoader onComplete={finishBootLoader} />}
+      </AnimatePresence>
+
+      <Header onOpenNewProfile={() => setProfileModal('create')} />
+
+      <main className="app-main">
+        <AnimatePresence mode="wait">
+          {activeView === 'train' && (
+            <motion.div
+              key="view-train"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+            >
+              <TypingStage key={activeLesson.id} lesson={activeLesson} disableCapture={modalOpen} />
+            </motion.div>
+          )}
+
+          {activeView === 'levels' && (
+            <motion.div
+              key="view-levels"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <CurriculumView />
+            </motion.div>
+          )}
+
+          {activeView === 'diagnostic' && (
+            <motion.div
+              key="view-diagnostic"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <DiagnosticView />
+            </motion.div>
+          )}
+
+          {activeView === 'profile' && (
+            <motion.div
+              key="view-profile"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <ProfileView
+                onOpenNewProfile={() => setProfileModal('create')}
+                onOpenEditProfile={() => setProfileModal('edit')}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </main>
+
+      <AnimatePresence>
+        {!showBootLoader && showOnboarding && <OnboardingModal />}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {profileModal === 'create' && (
+          <ProfileModal
+            mode="create"
+            onSave={(input) => createProfile(input)}
+            onClose={() => setProfileModal(null)}
+          />
+        )}
+        {profileModal === 'edit' && (
+          <ProfileModal
+            mode="edit"
+            initialProfile={activeProfile}
+            canDelete={profiles.length > 1}
+            onSave={(input) => updateProfile(activeProfile.id, input)}
+            onDelete={() => deleteProfile(activeProfile.id)}
+            onClose={() => setProfileModal(null)}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
+export function App() {
+  return (
+    <AppProvider>
+      <ViewShell />
+    </AppProvider>
+  );
+}
+
+export default App;
