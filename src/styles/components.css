@@ -722,7 +722,7 @@
   }
 }
 
-/* Curriculum View */
+/* Shared Page Stack & Headers (Diagnostic / Profile) */
 .page-stack {
   display: flex;
   flex-direction: column;
@@ -743,12 +743,6 @@
   color: var(--ink-muted);
 }
 
-.quick-actions-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
 .surface-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
@@ -760,106 +754,389 @@
   background: var(--bg-canvas);
 }
 
-.module-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.module-card {
-  background: var(--bg-canvas);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-lg);
-  padding: 18px 20px;
+/* Curriculum View (3-Tier Calm Vertical Hierarchy) */
+.curriculum-container {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  gap: 18px;
 }
 
-.module-card:hover {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-sm);
-}
-
-.module-card__header {
+.curriculum-header {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
+  flex-wrap: wrap;
 }
 
-.module-card__index {
+.curriculum-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.curriculum-lang-tag {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 560;
+  color: var(--ink-muted);
+}
+
+.curriculum-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  padding: 4px 0;
+  transition: color 0.14s ease, gap 0.14s ease;
+}
+
+.curriculum-link-btn:hover {
+  color: var(--ink-primary);
+  gap: 8px;
+}
+
+.curriculum-hero {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.curriculum-hero__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 240px;
+  flex: 1;
+}
+
+.curriculum-hero__eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 560;
+  color: var(--zone-index);
+}
+
+.curriculum-hero__title {
+  font-size: 1.18rem;
+  font-weight: 580;
+  color: var(--ink-primary);
+  letter-spacing: -0.02em;
+}
+
+.curriculum-hero__meta {
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.curriculum-hero__sublink {
+  margin-top: 6px;
+  align-self: flex-start;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ink-body);
+  transition: color 0.14s ease;
+}
+
+.curriculum-hero__sublink:hover {
+  color: var(--ink-primary);
+}
+
+/* Single-Column 8-Module Accordion */
+.curriculum-track {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-canvas);
+  overflow: hidden;
+}
+
+.track-row {
+  border-bottom: 1px solid var(--border-hairline);
+  transition: background-color 0.15s ease;
+}
+
+.track-row:last-child {
+  border-bottom: none;
+}
+
+.track-row--open {
+  background: var(--bg-surface);
+}
+
+.track-row__trigger {
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: left;
+  transition: background-color 0.14s ease;
+}
+
+.track-row__trigger:hover {
+  background: var(--bg-surface);
+}
+
+.track-row__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.track-row__num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: 0.74rem;
   font-weight: 600;
   color: var(--ink-muted);
+  background: var(--bg-subtle);
 }
 
-.module-card__keys {
+.track-row__num--current {
+  background: var(--zone-index-bg);
+  color: var(--zone-index-ink);
+}
+
+.track-row__num--done {
+  background: var(--zone-middle-bg);
+  color: var(--zone-middle-ink);
+}
+
+.track-row__title {
+  font-size: 0.94rem;
+  font-weight: 540;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-row__right {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.track-row__keys {
+  display: flex;
+  align-items: center;
   gap: 4px;
 }
 
-.key-pill {
+.mono-key-chip {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 6px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
+  font-size: 0.69rem;
+  font-weight: 560;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
+}
+
+.track-row__count {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 560;
+  color: var(--ink-muted);
+  min-width: 26px;
+  text-align: right;
+}
+
+.track-row__count--done {
+  color: var(--status-success);
+}
+
+.track-row__chevron {
+  color: var(--ink-ghost);
+  transition: transform 0.2s var(--ease-antigravity);
+}
+
+.track-row__chevron--open {
+  transform: rotate(180deg);
   color: var(--ink-primary);
 }
 
-.module-steps-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.track-row__panel {
+  padding: 2px 18px 18px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.track-row__desc {
+  font-size: 0.83rem;
+  color: var(--ink-muted);
+}
+
+/* Unified Horizontal 3-Step Stepper */
+.module-stepper {
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
 
-.step-btn {
-  padding: 10px 10px;
+.stepper-connector {
+  flex: 1;
+  min-width: 14px;
+  height: 2px;
+  background: var(--border-strong);
+  border-radius: 2px;
+}
+
+.stepper-connector--done {
+  background: var(--status-success);
+}
+
+.stepper-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
+  text-align: left;
+  transition: background-color 0.14s ease;
+}
+
+.stepper-node:hover {
+  background: var(--bg-hover);
+}
+
+.stepper-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--border-strong);
+  background: var(--bg-canvas);
+  color: var(--btn-primary-ink);
+}
+
+.stepper-node--done .stepper-dot {
+  border-color: var(--status-success);
+  background: var(--status-success);
+}
+
+.stepper-node--current .stepper-dot {
+  border-color: var(--zone-index);
+  background: var(--zone-index);
+  box-shadow: 0 0 0 3px var(--zone-index-bg);
+}
+
+.stepper-label {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  gap: 1px;
+}
+
+.stepper-label__title {
+  font-size: 0.83rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.stepper-node--done .stepper-label__title {
+  color: var(--ink-body);
+}
+
+.stepper-node--current .stepper-label__title {
+  color: var(--ink-primary);
+  font-weight: 580;
+}
+
+.stepper-label__wpm {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-ghost);
+}
+
+.stepper-node--current .stepper-label__wpm,
+.stepper-node--done .stepper-label__wpm {
+  color: var(--ink-muted);
+}
+
+/* Quiet Extra Modes Row Below Track */
+.curriculum-extras {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.extra-mode-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 15px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
   text-align: left;
   transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
-.step-btn:hover {
-  background: var(--bg-canvas);
-  border-color: var(--ink-primary);
+.extra-mode-btn:hover {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
 }
 
-.step-btn--done {
-  background: var(--zone-middle-bg);
-  border-color: var(--zone-middle-border);
-}
-
-.step-btn__kind {
-  font-size: 0.76rem;
-  font-weight: 560;
+.extra-mode-btn__title {
+  font-size: 0.86rem;
+  font-weight: 540;
   color: var(--ink-primary);
-  display: flex;
-  align-items: center;
-  gap: 5px;
 }
 
-.step-btn__meta {
-  font-family: var(--font-mono);
-  font-size: 0.69rem;
+.extra-mode-btn__desc {
+  font-size: 0.76rem;
   color: var(--ink-muted);
 }
 
-@media (max-width: 860px) {
-  .quick-actions-grid,
-  .module-list {
+@media (max-width: 680px) {
+  .track-row__keys {
+    display: none;
+  }
+
+  .track-row__panel {
+    padding: 4px 16px 16px;
+  }
+
+  .module-stepper {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .stepper-connector {
+    width: 2px;
+    height: 12px;
+    margin-left: 18px;
+  }
+
+  .curriculum-extras {
     grid-template-columns: 1fr;
   }
 }
