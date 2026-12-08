@@ -3,6 +3,7 @@ import {
   Activity,
   Check,
   ChevronDown,
+  Cloud,
   Keyboard,
   Layers,
   Moon,
@@ -19,6 +20,7 @@ import { LogoMark } from './LogoMark';
 
 interface HeaderProps {
   onOpenNewProfile: () => void;
+  onOpenAuth: () => void;
 }
 
 const NAV_ITEMS: Array<{ id: AppView; label: string; icon: React.ComponentType<{ size?: number }> }> = [
@@ -35,7 +37,7 @@ const SOUND_OPTIONS: Array<{ id: SoundProfile; label: string }> = [
   { id: 'off', label: 'Без звука' },
 ];
 
-export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile }) => {
+export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) => {
   const {
     profiles,
     activeProfile,
@@ -45,6 +47,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile }) => {
     switchProfile,
     settings,
     isZenMode,
+    cloudUser,
+    cloudSyncStatus,
     setSoundProfile,
     toggleTheme,
   } = useApp();
@@ -209,6 +213,37 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile }) => {
                   )}
 
                   <div className="profile-dropdown__divider" />
+
+                  <button
+                    type="button"
+                    id="header-auth-btn"
+                    role="menuitem"
+                    className="profile-dropdown__item"
+                    onClick={() => {
+                      setDropdownOpen(false);
+                      onOpenAuth();
+                    }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--ink-primary)', minWidth: 0 }}>
+                      <Cloud size={14} style={{ flexShrink: 0 }} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {cloudUser ? cloudUser.email : 'Войти / Облако'}
+                      </span>
+                    </span>
+                    {cloudUser && (
+                      <span
+                        className={`cloud-status-dot ${
+                          cloudSyncStatus === 'synced'
+                            ? 'cloud-status-dot--synced'
+                            : cloudSyncStatus === 'syncing'
+                              ? 'cloud-status-dot--syncing'
+                              : cloudSyncStatus === 'error'
+                                ? 'cloud-status-dot--error'
+                                : ''
+                        }`}
+                      />
+                    )}
+                  </button>
 
                   <button
                     type="button"

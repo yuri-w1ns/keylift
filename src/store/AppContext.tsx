@@ -1,3 +1,4 @@
+import type { User } from '@supabase/supabase-js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CODE_PRACTICE_SNIPPETS,
@@ -17,6 +18,7 @@ import {
   mergeKeyMetrics,
   MIN_PASS_ACCURACY,
 } from '../engine/typingMetrics';
+import { isCloudConfigured, supabase } from '../lib/supabaseClient';
 import type {
   AppSettings,
   AppView,
@@ -36,7 +38,23 @@ import type {
   SkillLevel,
   SoundProfile,
 } from '../types';
+import {
+  type CloudSyncStatus,
+  type CloudUser,
+  fetchCloudState,
+  mergePersistedStates,
+  pushCloudState,
+} from './cloudSync';
 import { storageAdapter } from './storageAdapter';
+
+function toCloudUser(user: User): CloudUser {
+  return {
+    id: user.id,
+    email: user.email ?? '',
+    emailVerified: Boolean(user.email_confirmed_at),
+    provider: typeof user.app_metadata?.provider === 'string' ? user.app_metadata.provider : undefined,
+  };
+}
 
 function formatLocalDate(date: Date): string {
   const y = date.getFullYear();
@@ -331,6 +349,16 @@ interface AppContextValue {
   clearActiveProfileHistory: () => void;
   exportActiveProfileJson: () => string;
   importProfileJson: (raw: string) => { ok: boolean; error?: string };
+  cloudConfigured: boolean;
+  cloudUser: CloudUser | null;
+  cloudSyncStatus: CloudSyncStatus;
+  lastSyncedAt: string | null;
+  cloudSyncError: string | null;
+  sendEmailOtp: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  verifyEmailOtp: (email: string, token: string) => Promise<{ ok: boolean; error?: string }>;
+  signInWithOAuth: (provider: 'google' | 'github') => Promise<{ ok: boolean; error?: string }>;
+  signOutCloud: () => Promise<void>;
+  syncCloudNow: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -354,9 +382,232 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     getRecommendedLessonForLevel(activeProfile.language, activeProfile.level)
   );
 
+  const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>(() =>
+    isCloudConfigured ? 'local' : 'unconfigured'
+  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+
+  const persistedRef = useRef<PersistedState>(persisted);
+  const hydratedUserIdRef = useRef<string | null>(null);
+  const hydratingUserIdRef = useRef<string | null>(null);
+  const skipNextPushRef = useRef<boolean>(false);
+
   useEffect(() => {
+    persistedRef.current = persisted;
     storageAdapter.saveState(persisted);
   }, [persisted]);
+
+  const hydrateAndMergeCloud = useCallback(async (user: CloudUser) => {
+    if (!supabase) return;
+    if (hydratingUserIdRef.current === user.id) return;
+
+    hydratingUserIdRef.current = user.id;
+    setCloudSyncStatus('syncing');
+    setCloudSyncError(null);
+
+    try {
+      const remote = await fetchCloudState(user.id);
+      let stateToPush = persistedRef.current;
+
+      if (remote) {
+        const mergedRaw = mergePersistedStates(persistedRef.current, remote);
+        const normalizedMerged: PersistedState = {
+          ...mergedRaw,
+          profiles: mergedRaw.profiles.map(normalizeProfile),
+        };
+        stateToPush = normalizedMerged;
+        skipNextPushRef.current = true;
+        persistedRef.current = normalizedMerged;
+        setPersisted(normalizedMerged);
+
+        if (normalizedMerged.settings.onboardingCompleted) {
+          setShowOnboarding(false);
+        }
+        const nextActive =
+          normalizedMerged.profiles.find((p) => p.id === normalizedMerged.activeProfileId) ??
+          normalizedMerged.profiles[0];
+        if (nextActive) {
+          setActiveLesson(getRecommendedLessonForLevel(nextActive.language, nextActive.level));
+        }
+      }
+
+      const pushRes = await pushCloudState(user.id, stateToPush);
+      if (!pushRes.ok) {
+        setCloudSyncStatus('error');
+        setCloudSyncError(pushRes.error ?? 'Не удалось сохранить прогресс в облако.');
+      } else {
+        hydratedUserIdRef.current = user.id;
+        setCloudSyncStatus('synced');
+        setLastSyncedAt(new Date().toISOString());
+      }
+    } catch (err) {
+      setCloudSyncStatus('error');
+      setCloudSyncError(
+        err instanceof Error ? err.message : 'Ошибка загрузки облачного прогресса.'
+      );
+    } finally {
+      if (hydratingUserIdRef.current === user.id) {
+        hydratingUserIdRef.current = null;
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) {
+        setCloudSyncStatus('error');
+        setCloudSyncError(error.message);
+        return;
+      }
+      const user = data.session?.user;
+      if (user) {
+        const mapped = toCloudUser(user);
+        setCloudUser(mapped);
+        void hydrateAndMergeCloud(mapped);
+      } else {
+        setCloudUser(null);
+        hydratedUserIdRef.current = null;
+        setCloudSyncStatus('local');
+      }
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      if (session?.user) {
+        const mapped = toCloudUser(session.user);
+        setCloudUser(mapped);
+        if (hydratedUserIdRef.current !== mapped.id) {
+          void hydrateAndMergeCloud(mapped);
+        }
+      } else {
+        setCloudUser(null);
+        hydratedUserIdRef.current = null;
+        hydratingUserIdRef.current = null;
+        setCloudSyncStatus('local');
+        setLastSyncedAt(null);
+        setCloudSyncError(null);
+      }
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [hydrateAndMergeCloud]);
+
+  // Debounced auto-push to Supabase when signed in & already hydrated
+  useEffect(() => {
+    if (!supabase || !cloudUser || hydratedUserIdRef.current !== cloudUser.id) return;
+    if (skipNextPushRef.current) {
+      skipNextPushRef.current = false;
+      return;
+    }
+
+    const timerId = window.setTimeout(() => {
+      setCloudSyncStatus('syncing');
+      void pushCloudState(cloudUser.id, persisted).then((res) => {
+        if (!res.ok) {
+          setCloudSyncStatus('error');
+          setCloudSyncError(res.error ?? 'Не удалось синхронизировать изменения.');
+        } else {
+          setCloudSyncStatus('synced');
+          setCloudSyncError(null);
+          setLastSyncedAt(new Date().toISOString());
+        }
+      });
+    }, 1400);
+
+    return () => window.clearTimeout(timerId);
+  }, [persisted, cloudUser]);
+
+  const sendEmailOtp = useCallback(async (email: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!supabase) {
+      return { ok: false, error: 'Облако Supabase ещё не подключено.' };
+    }
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return { ok: false, error: 'Введите корректный email.' };
+    }
+    const emailRedirectTo =
+      typeof window !== 'undefined' ? window.location.origin : undefined;
+
+    const { error } = await supabase.auth.signInWithOtp({
+      email: cleanEmail,
+      options: {
+        shouldCreateUser: true,
+        emailRedirectTo,
+      },
+    });
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  }, []);
+
+  const verifyEmailOtp = useCallback(
+    async (email: string, token: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!supabase) {
+        return { ok: false, error: 'Облако Supabase ещё не подключено.' };
+      }
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanToken = token.trim();
+      if (!cleanToken) {
+        return { ok: false, error: 'Введите код из письма.' };
+      }
+
+      const { error } = await supabase.auth.verifyOtp({
+        email: cleanEmail,
+        token: cleanToken,
+        type: 'email',
+      });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      return { ok: true };
+    },
+    []
+  );
+
+  const signInWithOAuth = useCallback(
+    async (provider: 'google' | 'github'): Promise<{ ok: boolean; error?: string }> => {
+      if (!supabase) {
+        return { ok: false, error: 'Облако Supabase ещё не подключено.' };
+      }
+      const redirectTo =
+        typeof window !== 'undefined' ? window.location.origin : undefined;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo },
+      });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      return { ok: true };
+    },
+    []
+  );
+
+  const signOutCloud = useCallback(async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setCloudUser(null);
+    hydratedUserIdRef.current = null;
+    hydratingUserIdRef.current = null;
+    setCloudSyncStatus('local');
+    setLastSyncedAt(null);
+    setCloudSyncError(null);
+  }, []);
+
+  const syncCloudNow = useCallback(async () => {
+    if (!supabase || !cloudUser) return;
+    await hydrateAndMergeCloud(cloudUser);
+  }, [cloudUser, hydrateAndMergeCloud]);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -1058,6 +1309,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     clearActiveProfileHistory,
     exportActiveProfileJson,
     importProfileJson,
+    cloudConfigured: isCloudConfigured,
+    cloudUser,
+    cloudSyncStatus,
+    lastSyncedAt,
+    cloudSyncError,
+    sendEmailOtp,
+    verifyEmailOtp,
+    signInWithOAuth,
+    signOutCloud,
+    syncCloudNow,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

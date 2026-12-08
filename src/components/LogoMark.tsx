@@ -1,5 +1,7 @@
 import React from 'react';
-import keycapLogoUrl from '../assets/logo-keycap.png';
+import keycapLogoDarkUrl from '../assets/logo-keycap-dark.png';
+import keycapLogoLightUrl from '../assets/logo-keycap.png';
+import { useApp } from '../store/AppContext';
 
 interface LogoMarkProps {
   size?: number;
@@ -7,9 +9,12 @@ interface LogoMarkProps {
 }
 
 export const LogoMark: React.FC<LogoMarkProps> = ({ size = 28, className }) => {
+  const { settings } = useApp();
+  const src = settings.theme === 'dark' ? keycapLogoDarkUrl : keycapLogoLightUrl;
+
   return (
     <img
-      src={keycapLogoUrl}
+      src={src}
       alt=""
       width={size}
       height={size}

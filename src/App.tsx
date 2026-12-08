@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import React, { useState } from 'react';
+import { AuthModal } from './components/AuthModal';
 import { BootLoader } from './components/BootLoader';
 import { CurriculumView } from './components/CurriculumView';
 import { DiagnosticView } from './components/DiagnosticView';
@@ -26,8 +27,9 @@ const ViewShell: React.FC = () => {
   } = useApp();
 
   const [profileModal, setProfileModal] = useState<'create' | 'edit' | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
-  const modalOpen = showBootLoader || showOnboarding || profileModal !== null;
+  const modalOpen = showBootLoader || showOnboarding || profileModal !== null || authModalOpen;
 
   return (
     <div className="app-shell">
@@ -35,7 +37,10 @@ const ViewShell: React.FC = () => {
         {showBootLoader && <BootLoader onComplete={finishBootLoader} />}
       </AnimatePresence>
 
-      <Header onOpenNewProfile={() => setProfileModal('create')} />
+      <Header
+        onOpenNewProfile={() => setProfileModal('create')}
+        onOpenAuth={() => setAuthModalOpen(true)}
+      />
 
       <main className="app-main">
         <AnimatePresence mode="wait">
@@ -87,6 +92,7 @@ const ViewShell: React.FC = () => {
               <ProfileView
                 onOpenNewProfile={() => setProfileModal('create')}
                 onOpenEditProfile={() => setProfileModal('edit')}
+                onOpenAuth={() => setAuthModalOpen(true)}
               />
             </motion.div>
           )}
@@ -116,6 +122,10 @@ const ViewShell: React.FC = () => {
             onClose={() => setProfileModal(null)}
           />
         )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {authModalOpen && <AuthModal onClose={() => setAuthModalOpen(false)} />}
       </AnimatePresence>
     </div>
   );

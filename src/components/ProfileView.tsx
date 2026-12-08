@@ -1,5 +1,6 @@
 import {
   Check,
+  Cloud,
   Database,
   Download,
   Edit3,
@@ -21,6 +22,7 @@ import type { DailyActivity, Language, SessionLog, SkillLevel } from '../types';
 interface ProfileViewProps {
   onOpenNewProfile: () => void;
   onOpenEditProfile: () => void;
+  onOpenAuth: () => void;
 }
 
 const LEVEL_NAMES: Record<SkillLevel, string> = {
@@ -67,6 +69,7 @@ function formatDateKey(date: Date): string {
 export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenNewProfile,
   onOpenEditProfile,
+  onOpenAuth,
 }) => {
   const {
     profiles,
@@ -75,6 +78,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     streakDays,
     todayMinutes,
     startLesson,
+    cloudUser,
+    cloudSyncStatus,
     loadDemoHistoryForActiveProfile,
     exportActiveProfileJson,
     importProfileJson,
@@ -302,6 +307,41 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             ))}
           </div>
 
+          <button
+            type="button"
+            id="profile-cloud-btn"
+            className="cloud-status-btn"
+            onClick={onOpenAuth}
+            title={
+              cloudUser
+                ? `Облако: ${cloudUser.email}`
+                : 'Войти и сохранить прогресс в облаке'
+            }
+          >
+            {cloudUser ? (
+              <span
+                className={`cloud-status-dot ${
+                  cloudSyncStatus === 'synced'
+                    ? 'cloud-status-dot--synced'
+                    : cloudSyncStatus === 'syncing'
+                      ? 'cloud-status-dot--syncing'
+                      : cloudSyncStatus === 'error'
+                        ? 'cloud-status-dot--error'
+                        : ''
+                }`}
+              />
+            ) : (
+              <Cloud size={14} />
+            )}
+            <span>
+              {cloudUser
+                ? cloudSyncStatus === 'syncing'
+                  ? 'Синхр…'
+                  : 'Облако'
+                : 'Облако'}
+            </span>
+          </button>
+
           <div className="profile-chip-wrap" ref={menuRef}>
             <button
               type="button"
@@ -317,6 +357,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             {menuOpen && (
               <div className="profile-dropdown" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  id="menu-cloud-btn"
+                  className="profile-dropdown__item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenAuth();
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Cloud size={14} />
+                    <span>{cloudUser ? 'Облачный аккаунт' : 'Аккаунт и облако'}</span>
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   role="menuitem"
