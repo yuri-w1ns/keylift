@@ -15,9 +15,12 @@ import { buildAdaptiveDrill } from '../engine/adaptiveDrill';
 import { playCompleteChime, playErrorThud, playKeyClick } from '../engine/soundEngine';
 import {
   analyzeSession,
+  buildSessionCoachTip,
   calculateAccuracy,
   calculateCpm,
   calculateWpm,
+  isCourseStep,
+  MIN_PASS_ACCURACY,
 } from '../engine/typingMetrics';
 import { useApp } from '../store/AppContext';
 import type { GuideLevel, KeystrokeEvent, Lesson, SessionAnalysis } from '../types';
@@ -59,6 +62,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     setIsZenMode,
     setGuideLevel,
     cycleGuideLevel,
+    toggleErrorMode,
     toggleEmulateLayout,
     toggleSpeedUnit,
     recordSession,
@@ -69,6 +73,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 
   const [cursorIndex, setCursorIndex] = useState(0);
   const [errorIndices, setErrorIndices] = useState<Set<number>>(() => new Set());
+  const [unresolvedErrors, setUnresolvedErrors] = useState<Set<number>>(() => new Set());
   const [currentErrorFlash, setCurrentErrorFlash] = useState(false);
   const [pressedCodes, setPressedCodes] = useState<Set<string>>(() => new Set());
   const [errorKeyCode, setErrorKeyCode] = useState<string | null>(null);
@@ -93,6 +98,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   const resetSession = useCallback(() => {
     setCursorIndex(0);
     setErrorIndices(new Set());
+    setUnresolvedErrors(new Set());
     setCurrentErrorFlash(false);
     setPressedCodes(new Set());
     setErrorKeyCode(null);
@@ -166,14 +172,14 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       const analysis = analyzeSession(eventsRef.current, lesson.text, elapsedMs);
       setIsZenMode(false);
       setCompletedAnalysis(analysis);
-      playCompleteChime(settings.soundEnabled);
+      playCompleteChime(settings.soundProfile);
       if (onComplete) {
         onComplete(analysis);
       } else {
         recordSession(lesson, analysis);
       }
     },
-    [lesson, onComplete, recordSession, setIsZenMode, settings.soundEnabled]
+    [lesson, onComplete, recordSession, setIsZenMode, settings.soundProfile]
   );
 
   const effectivelyDisabled = disableCapture || completedAnalysis !== null;
@@ -254,6 +260,16 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 
       if (e.key === 'Backspace') {
         e.preventDefault();
+        if (settings.errorMode === 'flow' && cursorIndex > 0) {
+          const prevIdx = cursorIndex - 1;
+          setCursorIndex(prevIdx);
+          setUnresolvedErrors((prev) => {
+            if (!prev.has(prevIdx)) return prev;
+            const next = new Set(prev);
+            next.delete(prevIdx);
+            return next;
+          });
+        }
         return;
       }
 
@@ -305,9 +321,15 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       });
 
       if (isCorrect) {
-        playKeyClick(settings.soundEnabled);
+        playKeyClick(settings.soundProfile);
         setCurrentErrorFlash(false);
         setErrorKeyCode(null);
+        setUnresolvedErrors((prev) => {
+          if (!prev.has(cursorIndex)) return prev;
+          const next = new Set(prev);
+          next.delete(cursorIndex);
+          return next;
+        });
 
         const nextIdx = cursorIndex + 1;
         setCursorIndex(nextIdx);
@@ -316,7 +338,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         }
       } else {
         setTotalErrors((n) => n + 1);
-        playErrorThud(settings.soundEnabled);
+        playErrorThud(settings.soundProfile);
         setCurrentErrorFlash(true);
         setErrorIndices((prev) => {
           const next = new Set(prev);
@@ -328,6 +350,19 @@ export const TypingStage: React.FC<TypingStageProps> = ({
           setErrorKeyCode((prev) => (prev === e.code ? null : prev));
           setCurrentErrorFlash(false);
         }, 240);
+
+        if (settings.errorMode === 'flow') {
+          setUnresolvedErrors((prev) => {
+            const next = new Set(prev);
+            next.add(cursorIndex);
+            return next;
+          });
+          const nextIdx = cursorIndex + 1;
+          setCursorIndex(nextIdx);
+          if (nextIdx >= lesson.text.length) {
+            finishRun(timestampMs);
+          }
+        }
       }
     };
 
@@ -360,7 +395,8 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     resetSession,
     setIsZenMode,
     settings.emulateLayout,
-    settings.soundEnabled,
+    settings.errorMode,
+    settings.soundProfile,
   ]);
 
   const expectedChar = lesson.text[cursorIndex] ?? null;
@@ -393,6 +429,13 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     .slice(0, 2)
     .map((b) => `«${b.bigram}»`)
     .join(', ');
+  const courseStep = isCourseStep(lesson.stepKind);
+  const passedGate = completedAnalysis
+    ? !courseStep || completedAnalysis.accuracy >= MIN_PASS_ACCURACY
+    : true;
+  const coachTip = completedAnalysis
+    ? buildSessionCoachTip(completedAnalysis, lesson, passedGate)
+    : '';
 
   return (
     <div className="typing-workspace">
@@ -514,9 +557,11 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 
               let charClass = 'prompt-char prompt-char--upcoming';
               if (isDone) {
-                charClass = hadError
-                  ? 'prompt-char prompt-char--corrected'
-                  : 'prompt-char prompt-char--done';
+                charClass = unresolvedErrors.has(idx)
+                  ? 'prompt-char prompt-char--wrong'
+                  : hadError
+                    ? 'prompt-char prompt-char--corrected'
+                    : 'prompt-char prompt-char--done';
               } else if (isCurrent) {
                 charClass = currentErrorFlash
                   ? 'prompt-char prompt-char--current-err'
@@ -604,6 +649,18 @@ export const TypingStage: React.FC<TypingStageProps> = ({
           >
             Слабые места
           </button>
+
+          <span className="text-footer-sep">|</span>
+
+          <button
+            type="button"
+            id="error-mode-btn"
+            className={`text-footer-btn ${settings.errorMode === 'flow' ? 'text-footer-btn--active' : ''}`}
+            onClick={toggleErrorMode}
+            title="Стоп — ждёт верную клавишу; Поток — идёт дальше и позволяет Backspace"
+          >
+            Ошибки: {settings.errorMode === 'stop' ? 'стоп' : 'поток'}
+          </button>
         </div>
       )}
 
@@ -635,9 +692,18 @@ export const TypingStage: React.FC<TypingStageProps> = ({
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                 <div>
-                  <span className="step-badge step-badge--practice" style={{ marginBottom: 10 }}>
-                    <Sparkles size={13} />
-                    <span>Сессия завершена</span>
+                  <span
+                    className={`step-badge ${passedGate ? 'step-badge--passed' : 'step-badge--retry'}`}
+                    style={{ marginBottom: 10 }}
+                  >
+                    {passedGate ? <Sparkles size={13} /> : <AlertTriangle size={13} />}
+                    <span>
+                      {passedGate
+                        ? courseStep
+                          ? 'Урок засчитан'
+                          : 'Сессия завершена'
+                        : `Нужно ≥ ${MIN_PASS_ACCURACY}% точности для зачёта`}
+                    </span>
                   </span>
                   <h2 style={{ fontSize: '1.45rem' }}>{lesson.title}</h2>
                 </div>
@@ -724,12 +790,23 @@ export const TypingStage: React.FC<TypingStageProps> = ({
                   </div>
                 )}
 
+                <div className="coach-tip-bar" id="session-coach-tip">
+                  {coachTip}
+                </div>
+
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <button type="button" className="btn-secondary" onClick={resetSession}>
-                      <RotateCcw size={15} />
-                      <span>Повторить</span>
-                    </button>
+                    {!passedGate ? (
+                      <button type="button" className="btn-primary" onClick={resetSession}>
+                        <RotateCcw size={15} />
+                        <span>Повторить урок</span>
+                      </button>
+                    ) : (
+                      <button type="button" className="btn-secondary" onClick={resetSession}>
+                        <RotateCcw size={15} />
+                        <span>Повторить</span>
+                      </button>
+                    )}
                     <button type="button" className="btn-secondary" onClick={handleAdaptiveAfterRun}>
                       <Target size={15} />
                       <span>
@@ -738,20 +815,37 @@ export const TypingStage: React.FC<TypingStageProps> = ({
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={() => {
-                      if (onNextLesson) {
-                        onNextLesson();
-                      } else {
-                        goToNextLesson();
-                      }
-                    }}
-                  >
-                    <span>Следующий шаг</span>
-                    <ArrowRight size={15} />
-                  </button>
+                  {!passedGate ? (
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => {
+                        if (onNextLesson) {
+                          onNextLesson();
+                        } else {
+                          goToNextLesson();
+                        }
+                      }}
+                    >
+                      <span>Всё равно дальше</span>
+                      <ArrowRight size={15} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => {
+                        if (onNextLesson) {
+                          onNextLesson();
+                        } else {
+                          goToNextLesson();
+                        }
+                      }}
+                    >
+                      <span>Следующий шаг</span>
+                      <ArrowRight size={15} />
+                    </button>
+                  )}
                 </div>
               </div>
             </motion.div>

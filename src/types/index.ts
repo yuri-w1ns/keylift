@@ -16,7 +16,14 @@ export type FingerId =
 
 export type ZoneGroup = 'pinky' | 'ring' | 'middle' | 'index' | 'thumb';
 
-export type LessonStepKind = 'drill' | 'combos' | 'practice' | 'adaptive' | 'sprint';
+export type LessonStepKind =
+  | 'drill'
+  | 'combos'
+  | 'practice'
+  | 'adaptive'
+  | 'sprint'
+  | 'warmup'
+  | 'code';
 
 export type AppView = 'train' | 'levels' | 'diagnostic' | 'profile';
 
@@ -25,6 +32,10 @@ export type GuideLevel = 'full' | 'zones' | 'blind';
 export type ThemeMode = 'light' | 'dark';
 
 export type SpeedUnit = 'wpm' | 'cpm';
+
+export type SoundProfile = 'thock' | 'laptop' | 'clicky' | 'off';
+
+export type ErrorMode = 'stop' | 'flow';
 
 export interface KeyMapping {
   base: string;
@@ -201,6 +212,8 @@ export interface Profile {
 export interface AppSettings {
   guideLevel: GuideLevel;
   soundEnabled: boolean;
+  soundProfile: SoundProfile;
+  errorMode: ErrorMode;
   emulateLayout: boolean;
   onboardingCompleted: boolean;
   theme: ThemeMode;

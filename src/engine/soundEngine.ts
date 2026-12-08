@@ -1,7 +1,16 @@
-// Web Audio API synthesizer for soft mechanical tactile switches & subtle cues
+// Web Audio API synthesizer for tactile switches & keyboard sound profiles
+
+import type { SoundProfile } from '../types';
 
 let audioCtx: AudioContext | null = null;
 let noiseBuffer: AudioBuffer | null = null;
+
+function resolveProfile(profileOrEnabled: SoundProfile | boolean): SoundProfile {
+  if (typeof profileOrEnabled === 'boolean') {
+    return profileOrEnabled ? 'thock' : 'off';
+  }
+  return profileOrEnabled;
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -26,7 +35,7 @@ function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
   if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) {
     return noiseBuffer;
   }
-  const length = Math.max(1, Math.floor(ctx.sampleRate * 0.012));
+  const length = Math.max(1, Math.floor(ctx.sampleRate * 0.014));
   const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
   const data = buffer.getChannelData(0);
   for (let i = 0; i < length; i++) {
@@ -36,15 +45,84 @@ function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
   return buffer;
 }
 
-export function playKeyClick(enabled: boolean): void {
-  if (!enabled) return;
+export function playKeyClick(profileOrEnabled: SoundProfile | boolean): void {
+  const profile = resolveProfile(profileOrEnabled);
+  if (profile === 'off') return;
+
   const ctx = getAudioContext();
   if (!ctx) return;
 
   const now = ctx.currentTime;
   const pitchJitter = 0.93 + Math.random() * 0.14;
 
-  // 1. Subtle mechanical tactile snap (filtered noise burst)
+  if (profile === 'laptop') {
+    // Ultra-soft quiet scissor switch tap
+    const noise = ctx.createBufferSource();
+    noise.buffer = getNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(3200 * pitchJitter, now);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.028, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.009);
+
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
+
+    const osc = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(460 * pitchJitter, now);
+    osc.frequency.exponentialRampToValueAtTime(230 * pitchJitter, now + 0.016);
+
+    bodyGain.gain.setValueAtTime(0.018, now);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.018);
+
+    osc.connect(bodyGain);
+    bodyGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.02);
+    return;
+  }
+
+  if (profile === 'clicky') {
+    // Crisp mechanical blue-switch click
+    const noise = ctx.createBufferSource();
+    noise.buffer = getNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(3900 * pitchJitter, now);
+    filter.Q.setValueAtTime(2.2, now);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.06, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.012);
+
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
+
+    const clickOsc = ctx.createOscillator();
+    const clickGain = ctx.createGain();
+    clickOsc.type = 'triangle';
+    clickOsc.frequency.setValueAtTime(1750 * pitchJitter, now);
+    clickOsc.frequency.exponentialRampToValueAtTime(680 * pitchJitter, now + 0.018);
+
+    clickGain.gain.setValueAtTime(0.028, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
+
+    clickOsc.connect(clickGain);
+    clickGain.connect(ctx.destination);
+    clickOsc.start(now);
+    clickOsc.stop(now + 0.022);
+    return;
+  }
+
+  // Default 'thock': warm mechanical switch housing + tactile snap
   const noise = ctx.createBufferSource();
   noise.buffer = getNoiseBuffer(ctx);
   const filter = ctx.createBiquadFilter();
@@ -61,7 +139,6 @@ export function playKeyClick(enabled: boolean): void {
   noiseGain.connect(ctx.destination);
   noise.start(now);
 
-  // 2. Warm low switch housing thock
   const osc = ctx.createOscillator();
   const bodyGain = ctx.createGain();
   osc.type = 'triangle';
@@ -77,8 +154,8 @@ export function playKeyClick(enabled: boolean): void {
   osc.stop(now + 0.035);
 }
 
-export function playErrorThud(enabled: boolean): void {
-  if (!enabled) return;
+export function playErrorThud(profileOrEnabled: SoundProfile | boolean): void {
+  if (resolveProfile(profileOrEnabled) === 'off') return;
   const ctx = getAudioContext();
   if (!ctx) return;
 
@@ -100,8 +177,8 @@ export function playErrorThud(enabled: boolean): void {
   osc.stop(now + 0.076);
 }
 
-export function playCompleteChime(enabled: boolean): void {
-  if (!enabled) return;
+export function playCompleteChime(profileOrEnabled: SoundProfile | boolean): void {
+  if (resolveProfile(profileOrEnabled) === 'off') return;
   const ctx = getAudioContext();
   if (!ctx) return;
 

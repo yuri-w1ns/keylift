@@ -12,6 +12,7 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   findLessonById,
+  getAllLessons,
   getRecommendedLessonForLevel,
   useApp,
 } from '../store/AppContext';
@@ -103,12 +104,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         ? activeProfile.sessionLogs
         : activeProfile.sessionLogs.filter((l) => l.language === langFilter);
 
+    const ruLessons = getAllLessons('ru');
+    const enLessons = getAllLessons('en');
+    const validIds = new Set([...ruLessons, ...enLessons].map((l) => l.id));
+    const validCompleted = activeProfile.completedLessonIds.filter((id) => validIds.has(id));
+
     const completedCount =
       langFilter === 'all'
-        ? activeProfile.completedLessonIds.length
-        : activeProfile.completedLessonIds.filter((id) => id.startsWith(`${langFilter}-`)).length;
+        ? validCompleted.length
+        : validCompleted.filter((id) => id.startsWith(`${langFilter}-`)).length;
 
-    const totalCourseLessons = langFilter === 'all' ? 48 : 24;
+    const totalCourseLessons =
+      langFilter === 'all'
+        ? ruLessons.length + enLessons.length
+        : langFilter === 'ru'
+          ? ruLessons.length
+          : enLessons.length;
 
     if (langFilter === 'all') {
       const totalAttempts = activeProfile.totalChars + activeProfile.totalErrors;

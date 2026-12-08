@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../store/AppContext';
-import type { AppView } from '../types';
+import type { AppView, SoundProfile } from '../types';
 import { LogoMark } from './LogoMark';
 
 interface HeaderProps {
@@ -28,6 +28,13 @@ const NAV_ITEMS: Array<{ id: AppView; label: string; icon: React.ComponentType<{
   { id: 'profile', label: 'Профиль', icon: User },
 ];
 
+const SOUND_OPTIONS: Array<{ id: SoundProfile; label: string }> = [
+  { id: 'thock', label: 'Thock · Механика' },
+  { id: 'laptop', label: 'Тихий ноутбук' },
+  { id: 'clicky', label: 'Clicky · Щелчок' },
+  { id: 'off', label: 'Без звука' },
+];
+
 export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile }) => {
   const {
     profiles,
@@ -38,17 +45,22 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile }) => {
     switchProfile,
     settings,
     isZenMode,
-    toggleSound,
+    setSoundProfile,
     toggleTheme,
   } = useApp();
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [soundOpen, setSoundOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const soundWrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setDropdownOpen(false);
+      }
+      if (soundWrapRef.current && !soundWrapRef.current.contains(e.target as Node)) {
+        setSoundOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -217,16 +229,59 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile }) => {
             </AnimatePresence>
           </div>
 
-          <button
-            type="button"
-            id="sound-toggle-btn"
-            className="icon-btn-flat"
-            onClick={toggleSound}
-            title={settings.soundEnabled ? 'Отключить звук клавиш' : 'Включить звук клавиш'}
-            aria-label={settings.soundEnabled ? 'Отключить звук клавиш' : 'Включить звук клавиш'}
-          >
-            {settings.soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
-          </button>
+          <div className="profile-chip-wrap" ref={soundWrapRef}>
+            <button
+              type="button"
+              id="sound-toggle-btn"
+              className="icon-btn-flat"
+              onClick={() => {
+                setDropdownOpen(false);
+                setSoundOpen((v) => !v);
+              }}
+              aria-expanded={soundOpen}
+              aria-haspopup="menu"
+              title="Профиль звука клавиш"
+              aria-label="Выбрать профиль звука клавиш"
+            >
+              {settings.soundProfile === 'off' ? <VolumeX size={17} /> : <Volume2 size={17} />}
+            </button>
+
+            <AnimatePresence>
+              {soundOpen && (
+                <motion.div
+                  className="profile-dropdown sound-dropdown"
+                  role="menu"
+                  initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                  transition={{ duration: 0.14 }}
+                >
+                  <div className="profile-dropdown__section">Звук клавиш</div>
+                  {SOUND_OPTIONS.map((opt) => {
+                    const isSelected = settings.soundProfile === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        id={`sound-opt-${opt.id}`}
+                        role="menuitem"
+                        className={`profile-dropdown__item ${
+                          isSelected ? 'profile-dropdown__item--active' : ''
+                        }`}
+                        onClick={() => {
+                          setSoundProfile(opt.id);
+                          setSoundOpen(false);
+                        }}
+                      >
+                        <span>{opt.label}</span>
+                        {isSelected && <Check size={13} style={{ color: 'var(--ink-primary)' }} />}
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
           <button
             type="button"

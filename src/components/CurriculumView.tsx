@@ -4,6 +4,8 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  Code2,
+  Flame,
   Target,
   Zap,
 } from 'lucide-react';
@@ -19,6 +21,8 @@ export const CurriculumView: React.FC = () => {
     activeProfile,
     startLesson,
     startAdaptivePractice,
+    startQuickWarmup,
+    startCodePractice,
     startFreeSprint,
     setActiveView,
   } = useApp();
@@ -158,7 +162,7 @@ export const CurriculumView: React.FC = () => {
               className="curriculum-hero__sublink"
               onClick={() => startLesson(nextCourseLesson)}
             >
-              Продолжить курс: Модуль 0{moduleObj.index} · {nextCourseLesson.stepLabel} →
+              Продолжить курс: Модуль {String(moduleObj.index).padStart(2, '0')} · {nextCourseLesson.stepLabel} →
             </button>
           </div>
 
@@ -176,7 +180,7 @@ export const CurriculumView: React.FC = () => {
         <div className="curriculum-hero">
           <div className="curriculum-hero__body">
             <span className="curriculum-hero__eyebrow">
-              Модуль 0{moduleObj.index} · Шаг {stepIndex} из {moduleObj.lessons.length}
+              Модуль {String(moduleObj.index).padStart(2, '0')} · Шаг {stepIndex} из {moduleObj.lessons.length}
             </span>
             <h2 className="curriculum-hero__title">
               {nextCourseLesson.stepLabel} — {moduleObj.title}
@@ -201,7 +205,7 @@ export const CurriculumView: React.FC = () => {
         </div>
       )}
 
-      {/* 3. Single-Column 8-Module Accordion Track */}
+      {/* 3. Single-Column 15-Module Accordion Track */}
       <div className="curriculum-track" role="list">
         {modules.map((mod) => {
           const doneCount = mod.lessons.filter((l) => completedSet.has(l.id)).length;
@@ -231,7 +235,7 @@ export const CurriculumView: React.FC = () => {
                           : ''
                     }`}
                   >
-                    {isAllDone ? <Check size={13} strokeWidth={2.6} /> : `0${mod.index}`}
+                    {isAllDone ? <Check size={13} strokeWidth={2.6} /> : String(mod.index).padStart(2, '0')}
                   </span>
                   <span className="track-row__title">{mod.title}</span>
                 </div>
@@ -329,72 +333,85 @@ export const CurriculumView: React.FC = () => {
         })}
       </div>
 
-      {/* 4. Quiet Contextual Extra Modes Row */}
+      {/* 4. Quiet Contextual Extra Modes Row (2x2 Grid) */}
       <div className="curriculum-extras">
+        <button
+          type="button"
+          id="extra-warmup-btn"
+          className="extra-mode-btn"
+          onClick={startQuickWarmup}
+        >
+          <Flame size={15} style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />
+          <div>
+            <div className="extra-mode-btn__title">Разминка (60с)</div>
+            <div className="extra-mode-btn__desc">
+              Короткий разогрев на 3 самые сложные клавиши
+            </div>
+          </div>
+          <ArrowRight size={14} style={{ color: 'var(--ink-ghost)', marginLeft: 'auto' }} />
+        </button>
+
+        <button
+          type="button"
+          id="extra-code-btn"
+          className="extra-mode-btn"
+          onClick={startCodePractice}
+        >
+          <Code2 size={15} style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />
+          <div>
+            <div className="extra-mode-btn__title">Символы кода</div>
+            <div className="extra-mode-btn__desc">
+              Скобки, стрелки и знаки {'{} [] () => ;'} для разработки
+            </div>
+          </div>
+          <ArrowRight size={14} style={{ color: 'var(--ink-ghost)', marginLeft: 'auto' }} />
+        </button>
+
+        <button
+          type="button"
+          className="extra-mode-btn"
+          onClick={startFreeSprint}
+        >
+          <Zap size={15} style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />
+          <div>
+            <div className="extra-mode-btn__title">Свободная практика</div>
+            <div className="extra-mode-btn__desc">
+              Цельный текст для ровного ритма и скорости
+            </div>
+          </div>
+          <ArrowRight size={14} style={{ color: 'var(--ink-ghost)', marginLeft: 'auto' }} />
+        </button>
+
         {!promoteWeakSpots ? (
-          <>
-            <button
-              type="button"
-              className="extra-mode-btn"
-              onClick={startAdaptivePractice}
-            >
-              <Target size={15} style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />
-              <div>
-                <div className="extra-mode-btn__title">Слабые места</div>
-                <div className="extra-mode-btn__desc">
-                  Слова и переходы для медленных сочетаний
-                </div>
+          <button
+            type="button"
+            className="extra-mode-btn"
+            onClick={startAdaptivePractice}
+          >
+            <Target size={15} style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />
+            <div>
+              <div className="extra-mode-btn__title">Слабые места</div>
+              <div className="extra-mode-btn__desc">
+                Слова и переходы для медленных сочетаний
               </div>
-              <ArrowRight size={14} style={{ color: 'var(--ink-ghost)', marginLeft: 'auto' }} />
-            </button>
-
-            <button
-              type="button"
-              className="extra-mode-btn"
-              onClick={startFreeSprint}
-            >
-              <Zap size={15} style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />
-              <div>
-                <div className="extra-mode-btn__title">Свободная практика</div>
-                <div className="extra-mode-btn__desc">
-                  Цельный текст для ровного ритма и скорости
-                </div>
-              </div>
-              <ArrowRight size={14} style={{ color: 'var(--ink-ghost)', marginLeft: 'auto' }} />
-            </button>
-          </>
+            </div>
+            <ArrowRight size={14} style={{ color: 'var(--ink-ghost)', marginLeft: 'auto' }} />
+          </button>
         ) : (
-          <>
-            <button
-              type="button"
-              className="extra-mode-btn"
-              onClick={startFreeSprint}
-            >
-              <Zap size={15} style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />
-              <div>
-                <div className="extra-mode-btn__title">Свободная практика</div>
-                <div className="extra-mode-btn__desc">
-                  Цельный текст для ровного ритма и скорости
-                </div>
+          <button
+            type="button"
+            className="extra-mode-btn"
+            onClick={() => setActiveView('diagnostic')}
+          >
+            <Activity size={15} style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />
+            <div>
+              <div className="extra-mode-btn__title">Обновить диагностику</div>
+              <div className="extra-mode-btn__desc">
+                Перемерить скорость, ритм и просадки по словам
               </div>
-              <ArrowRight size={14} style={{ color: 'var(--ink-ghost)', marginLeft: 'auto' }} />
-            </button>
-
-            <button
-              type="button"
-              className="extra-mode-btn"
-              onClick={() => setActiveView('diagnostic')}
-            >
-              <Activity size={15} style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />
-              <div>
-                <div className="extra-mode-btn__title">Обновить диагностику</div>
-                <div className="extra-mode-btn__desc">
-                  Перемерить скорость, ритм и просадки по словам
-                </div>
-              </div>
-              <ArrowRight size={14} style={{ color: 'var(--ink-ghost)', marginLeft: 'auto' }} />
-            </button>
-          </>
+            </div>
+            <ArrowRight size={14} style={{ color: 'var(--ink-ghost)', marginLeft: 'auto' }} />
+          </button>
         )}
       </div>
     </div>

@@ -73,7 +73,7 @@ export function generateDemoHistory(lang: Language): DemoHistoryBundle {
       sessionCount++;
 
       if (daysAgo < 25) {
-        const moduleNum = 1 + Math.floor(rand() * 6);
+        const moduleNum = 1 + Math.floor(rand() * 10);
         const kinds = ['drill', 'combos', 'practice'] as const;
         const stepKind = kinds[s % 3];
         const ts = new Date(day);
@@ -158,11 +158,17 @@ export function generateDemoHistory(lang: Language): DemoHistoryBundle {
     `${lang}-m2-combos`,
     `${lang}-m2-practice`,
     `${lang}-m3-drill`,
+    `${lang}-m3-combos`,
+    `${lang}-m3-practice`,
+    `${lang}-m4-drill`,
+    `${lang}-m4-combos`,
+    `${lang}-m4-practice`,
+    `${lang}-m5-drill`,
   ];
 
   const lessonBestWpm: Record<string, number> = {};
   completedLessonIds.forEach((id, i) => {
-    lessonBestWpm[id] = Math.round(bestWpm - 14 + i * 2);
+    lessonBestWpm[id] = Math.round(bestWpm - 18 + i);
   });
 
   return {

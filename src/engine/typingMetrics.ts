@@ -6,6 +6,8 @@ import type {
   KeyAggregate,
   KeystrokeEvent,
   Language,
+  Lesson,
+  LessonStepKind,
   SessionAnalysis,
   SkillLevel,
   SlowWordStat,
@@ -13,6 +15,11 @@ import type {
 
 export const MAX_VALID_KEYSTROKE_MS = 1500;
 export const MIN_SAMPLES_FOR_WEAK_RANKING = 8;
+export const MIN_PASS_ACCURACY = 94;
+
+export function isCourseStep(stepKind: LessonStepKind): boolean {
+  return stepKind === 'drill' || stepKind === 'combos' || stepKind === 'practice';
+}
 
 export function calculateWpm(correctChars: number, elapsedMs: number): number {
   if (correctChars <= 0 || elapsedMs <= 0) return 0;
@@ -342,10 +349,10 @@ export function evaluateDiagnostic(analysis: SessionAnalysis, lang: Language): D
       if (bottomSet.has(k)) bottomErrors += stat.errors;
     }
 
-    recommendedModuleIndex = bottomErrors > topErrors ? 5 : 3;
+    recommendedModuleIndex = bottomErrors > topErrors ? 11 : 6;
   } else {
     assignedLevel = 'advanced';
-    recommendedModuleIndex = analysis.accuracy >= 96 && analysis.wpm >= 52 ? 8 : 6;
+    recommendedModuleIndex = analysis.accuracy >= 96 && analysis.wpm >= 52 ? 15 : 14;
   }
 
   const recommendedLessonId = `${lang}-m${recommendedModuleIndex}-drill`;
@@ -374,6 +381,36 @@ export function evaluateDiagnostic(analysis: SessionAnalysis, lang: Language): D
     summaryRu,
     analysis,
   };
+}
+
+export function buildSessionCoachTip(
+  analysis: SessionAnalysis,
+  _lesson: Lesson,
+  passed: boolean
+): string {
+  const weakKey = analysis.weakKeys[0];
+  const weakBigram = analysis.weakBigrams[0];
+
+  if (!passed) {
+    if (weakKey && weakKey.errorRate > 0) {
+      return `Точность ${analysis.accuracy}% (нужно ≥ ${MIN_PASS_ACCURACY}%). Сбавьте темп на клавише «${weakKey.key.toUpperCase()}» (${weakKey.errorRate}% ошибок) и повторите шаг без спешки.`;
+    }
+    return `Точность ${analysis.accuracy}% — чуть ниже порога ${MIN_PASS_ACCURACY}%. Повторите шаг на спокойной скорости: ровность важнее спешки.`;
+  }
+
+  if (weakBigram && (weakBigram.avgMs >= 260 || weakBigram.errorRate >= 12)) {
+    return `Потеря ритма на связке «${weakBigram.bigram}» (${weakBigram.avgMs} мс). Следующий проход начните мягче и держите пальцы ближе к А/О или F/J.`;
+  }
+
+  if (weakKey && (weakKey.avgMs >= 260 || weakKey.errorRate >= 10)) {
+    return `Клавиша «${weakKey.key.toUpperCase()}» требует внимания (${weakKey.avgMs} мс). Возвращайте палец на базовый ряд сразу после нажатия.`;
+  }
+
+  if (analysis.rhythmScore >= 85 && analysis.accuracy >= 98) {
+    return `Отличный контроль: ритм ${analysis.rhythmScore}% и точность ${analysis.accuracy}%. Можно смело переходить к следующему шагу.`;
+  }
+
+  return `Уверенный проход (${analysis.wpm} WPM · ${analysis.accuracy}%). Сохраняйте спокойный темп на следующем шаге.`;
 }
 
 export function mergeKeyMetrics(

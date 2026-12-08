@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CODE_PRACTICE_SNIPPETS,
   DIAGNOSTIC_TEXT_EN,
   getAllLessonsEn,
 } from '../../data/curriculumEn';
@@ -8,10 +9,11 @@ import {
   getAllLessonsRu,
 } from '../../data/curriculumRu';
 import { emulateCharFromCode, findKeyForChar } from '../../data/keyboardLayouts';
-import type { KeystrokeEvent } from '../../types';
+import type { KeystrokeEvent, Lesson, SessionAnalysis } from '../../types';
 import { buildAdaptiveDrill } from '../adaptiveDrill';
 import {
   analyzeSession,
+  buildSessionCoachTip,
   calculateAccuracy,
   calculateCpm,
   calculateRhythmConsistency,
@@ -21,6 +23,8 @@ import {
   getAvgLatencyMs,
   getRankedWeakBigrams,
   getRankedWeakKeys,
+  isCourseStep,
+  MIN_PASS_ACCURACY,
 } from '../typingMetrics';
 
 describe('typingMetrics core math', () => {
@@ -143,7 +147,7 @@ describe('adaptiveDrill and keyboard layouts', () => {
 
   it('ensures every character in RU and EN curricula and diagnostics maps to a physical key', () => {
     const ruLessons = getAllLessonsRu();
-    expect(ruLessons).toHaveLength(24);
+    expect(ruLessons).toHaveLength(45);
     for (const lesson of ruLessons) {
       for (const ch of lesson.text) {
         expect(findKeyForChar(ch, 'ru'), `RU lesson ${lesson.id} char '${ch}'`).not.toBeNull();
@@ -154,7 +158,7 @@ describe('adaptiveDrill and keyboard layouts', () => {
     }
 
     const enLessons = getAllLessonsEn();
-    expect(enLessons).toHaveLength(24);
+    expect(enLessons).toHaveLength(45);
     for (const lesson of enLessons) {
       for (const ch of lesson.text) {
         expect(findKeyForChar(ch, 'en'), `EN lesson ${lesson.id} char '${ch}'`).not.toBeNull();
@@ -162,6 +166,11 @@ describe('adaptiveDrill and keyboard layouts', () => {
     }
     for (const ch of DIAGNOSTIC_TEXT_EN) {
       expect(findKeyForChar(ch, 'en'), `EN diagnostic char '${ch}'`).not.toBeNull();
+    }
+    for (const snippet of CODE_PRACTICE_SNIPPETS) {
+      for (const ch of snippet) {
+        expect(findKeyForChar(ch, 'en'), `Code snippet char '${ch}'`).not.toBeNull();
+      }
     }
   });
 });
@@ -210,5 +219,78 @@ describe('outlier filtering, sample threshold, and hand/finger balance', () => {
     const pinky = balance.zones.find((z) => z.zone === 'pinky');
     expect(pinky?.avgMs).toBe(300);
     expect(pinky?.accuracy).toBe(80);
+  });
+});
+
+describe('mastery gate & session coach tips', () => {
+  const sampleLesson: Lesson = {
+    id: 'ru-m1-drill',
+    moduleId: 'ru-m1',
+    moduleIndex: 1,
+    title: 'Опора указательных',
+    stepKind: 'drill',
+    stepLabel: 'Тренировка',
+    language: 'ru',
+    focusKeys: ['а', 'о'],
+    targetWpm: 14,
+    text: 'аа оо ао',
+  };
+
+  const baseAnalysis: SessionAnalysis = {
+    wpm: 34,
+    cpm: 170,
+    accuracy: 98,
+    rhythmScore: 88,
+    elapsedMs: 12000,
+    totalChars: 120,
+    correctChars: 118,
+    errors: 2,
+    keyStats: {},
+    bigramStats: {},
+    slowWords: [],
+    weakKeys: [],
+    weakBigrams: [],
+    wpmTimeline: [32, 34, 36],
+  };
+
+  it('distinguishes course steps from warmup/adaptive/sprint/code steps', () => {
+    expect(MIN_PASS_ACCURACY).toBe(94);
+    expect(isCourseStep('drill')).toBe(true);
+    expect(isCourseStep('combos')).toBe(true);
+    expect(isCourseStep('practice')).toBe(true);
+    expect(isCourseStep('adaptive')).toBe(false);
+    expect(isCourseStep('sprint')).toBe(false);
+    expect(isCourseStep('warmup')).toBe(false);
+    expect(isCourseStep('code')).toBe(false);
+  });
+
+  it('returns targeted coach tips for failed gate, slow bigram, and clean rhythm', () => {
+    const failedTip = buildSessionCoachTip(
+      {
+        ...baseAnalysis,
+        accuracy: 89,
+        weakKeys: [{ key: 'о', hits: 10, errorRate: 20, avgMs: 240 }],
+      },
+      sampleLesson,
+      false
+    );
+    expect(failedTip).toContain('89%');
+    expect(failedTip).toContain('94%');
+    expect(failedTip).toContain('«О»');
+
+    const slowBigramTip = buildSessionCoachTip(
+      {
+        ...baseAnalysis,
+        weakBigrams: [{ bigram: 'ст', hits: 8, errorRate: 15, avgMs: 320 }],
+      },
+      sampleLesson,
+      true
+    );
+    expect(slowBigramTip).toContain('«ст»');
+    expect(slowBigramTip).toContain('320');
+
+    const cleanTip = buildSessionCoachTip(baseAnalysis, sampleLesson, true);
+    expect(cleanTip).toContain('88%');
+    expect(cleanTip).toContain('98%');
   });
 });

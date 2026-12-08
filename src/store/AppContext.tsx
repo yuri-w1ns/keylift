@@ -1,13 +1,21 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { CURRICULUM_EN, FREE_SPRINT_TEXTS_EN, getAllLessonsEn } from '../data/curriculumEn';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CODE_PRACTICE_SNIPPETS,
+  CURRICULUM_EN,
+  FREE_SPRINT_TEXTS_EN,
+  getAllLessonsEn,
+} from '../data/curriculumEn';
 import { CURRICULUM_RU, FREE_SPRINT_TEXTS_RU, getAllLessonsRu } from '../data/curriculumRu';
 import { generateDemoHistory } from '../data/demoHistory';
 import { buildAdaptiveDrill } from '../engine/adaptiveDrill';
+import { playKeyClick } from '../engine/soundEngine';
 import {
   getRankedWeakBigrams,
   getRankedWeakKeys,
+  isCourseStep,
   mergeBigramMetrics,
   mergeKeyMetrics,
+  MIN_PASS_ACCURACY,
 } from '../engine/typingMetrics';
 import type {
   AppSettings,
@@ -15,6 +23,7 @@ import type {
   BigramAggregate,
   DailyActivity,
   DiagnosticReport,
+  ErrorMode,
   GuideLevel,
   KeyAggregate,
   Language,
@@ -25,6 +34,7 @@ import type {
   SessionAnalysis,
   SessionLog,
   SkillLevel,
+  SoundProfile,
 } from '../types';
 import { storageAdapter } from './storageAdapter';
 
@@ -54,8 +64,8 @@ export function findLessonById(lessonId: string): Lesson | null {
 export function getRecommendedLessonForLevel(lang: Language, level: SkillLevel): Lesson {
   const modules = getCurriculum(lang);
   if (level === 'zero') return modules[0].lessons[0];
-  if (level === 'beginner') return modules[2].lessons[0];
-  return modules[5].lessons[0];
+  if (level === 'beginner') return modules[5].lessons[0];
+  return modules[13].lessons[0];
 }
 
 function makeStarterProfile(params: {
@@ -174,6 +184,8 @@ function createInitialPersistedState(): PersistedState {
     settings: {
       guideLevel: 'full',
       soundEnabled: true,
+      soundProfile: 'thock',
+      errorMode: 'stop',
       emulateLayout: false,
       onboardingCompleted: false,
       theme: 'light',
@@ -247,6 +259,10 @@ function loadNormalizedState(): PersistedState {
     activeProfileId = unified.id;
   }
 
+  const migratedSoundProfile: SoundProfile =
+    loaded.settings?.soundProfile ??
+    (loaded.settings?.soundEnabled === false ? 'off' : 'thock');
+
   return {
     ...loaded,
     activeProfileId,
@@ -254,6 +270,9 @@ function loadNormalizedState(): PersistedState {
     settings: {
       ...fallback.settings,
       ...loaded.settings,
+      soundProfile: migratedSoundProfile,
+      soundEnabled: migratedSoundProfile !== 'off',
+      errorMode: loaded.settings?.errorMode ?? 'stop',
       theme: loaded.settings?.theme ?? 'light',
       speedUnit: loaded.settings?.speedUnit ?? 'wpm',
     },
@@ -288,6 +307,8 @@ interface AppContextValue {
   completeOnboardingWithLevel: (lang: Language, level: SkillLevel) => void;
   startLesson: (lesson: Lesson) => void;
   startAdaptivePractice: () => void;
+  startQuickWarmup: () => void;
+  startCodePractice: () => void;
   startFreeSprint: () => void;
   goToNextLesson: () => void;
   switchLanguage: (lang: Language) => void;
@@ -297,7 +318,10 @@ interface AppContextValue {
   deleteProfile: (profileId: string) => void;
   setGuideLevel: (level: GuideLevel) => void;
   cycleGuideLevel: () => GuideLevel;
+  setSoundProfile: (profile: SoundProfile) => void;
   toggleSound: () => void;
+  setErrorMode: (mode: ErrorMode) => void;
+  toggleErrorMode: () => void;
   toggleEmulateLayout: () => void;
   toggleTheme: () => void;
   toggleSpeedUnit: () => void;
@@ -489,6 +513,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveViewState('train');
   }, [activeProfile]);
 
+  const startQuickWarmup = useCallback(() => {
+    setIsZenMode(false);
+    const lang = activeProfile.language;
+    const keySource = activeProfile.keyMetricsByLang?.[lang] ?? activeProfile.keyMetrics;
+    const bgSource = activeProfile.bigramMetricsByLang?.[lang] ?? activeProfile.bigramMetrics;
+
+    let rankedBigrams = getRankedWeakBigrams(bgSource, 8);
+    if (rankedBigrams.length < 2) {
+      rankedBigrams = getRankedWeakBigrams(bgSource, 3);
+    }
+
+    let rankedKeys = getRankedWeakKeys(keySource, 8);
+    if (rankedKeys.length < 2) {
+      rankedKeys = getRankedWeakKeys(keySource, 3);
+    }
+
+    const baseDrill = buildAdaptiveDrill(
+      lang,
+      rankedKeys.slice(0, 3).map((k) => k.key),
+      rankedBigrams.slice(0, 3).map((b) => b.bigram)
+    );
+    const clipped = baseDrill.text.slice(0, 145).replace(/\s+\S*$/, '').trim();
+    const warmupLesson: Lesson = {
+      ...baseDrill,
+      id: `${lang}-warmup-${Date.now()}`,
+      moduleId: `${lang}-warmup`,
+      title: 'Разминка (60 сек)',
+      stepKind: 'warmup',
+      stepLabel: 'Разминка',
+      text: clipped.length >= 60 ? clipped : baseDrill.text,
+    };
+    setActiveLesson(warmupLesson);
+    setActiveViewState('train');
+  }, [activeProfile]);
+
+  const codeSnippetIdxRef = useRef(0);
+
+  const startCodePractice = useCallback(() => {
+    setIsZenMode(false);
+    const idx = codeSnippetIdxRef.current % CODE_PRACTICE_SNIPPETS.length;
+    codeSnippetIdxRef.current += 1;
+    const snippet = CODE_PRACTICE_SNIPPETS[idx];
+    const codeLesson: Lesson = {
+      id: `en-code-${Date.now()}`,
+      moduleId: 'en-code',
+      moduleIndex: 0,
+      title: 'Символы кода',
+      stepKind: 'code',
+      stepLabel: 'Код',
+      language: 'en',
+      focusKeys: ['{', '}', '[', ']', '(', ')', '=', ';'],
+      targetWpm: 40,
+      text: snippet,
+    };
+    setActiveLesson(codeLesson);
+    setActiveViewState('train');
+  }, []);
+
   const startFreeSprint = useCallback(() => {
     setIsZenMode(false);
     const lang = activeProfile.language;
@@ -600,10 +682,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return next;
   }, [persisted.settings.guideLevel]);
 
-  const toggleSound = useCallback(() => {
+  const setSoundProfile = useCallback((profile: SoundProfile) => {
     setPersisted((prev) => ({
       ...prev,
-      settings: { ...prev.settings, soundEnabled: !prev.settings.soundEnabled },
+      settings: {
+        ...prev.settings,
+        soundProfile: profile,
+        soundEnabled: profile !== 'off',
+      },
+    }));
+    if (profile !== 'off') {
+      playKeyClick(profile);
+    }
+  }, []);
+
+  const toggleSound = useCallback(() => {
+    setPersisted((prev) => {
+      const nextProfile: SoundProfile = prev.settings.soundProfile === 'off' ? 'thock' : 'off';
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          soundProfile: nextProfile,
+          soundEnabled: nextProfile !== 'off',
+        },
+      };
+    });
+  }, []);
+
+  const setErrorMode = useCallback((errorMode: ErrorMode) => {
+    setPersisted((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, errorMode },
+    }));
+  }, []);
+
+  const toggleErrorMode = useCallback(() => {
+    setPersisted((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        errorMode: prev.settings.errorMode === 'stop' ? 'flow' : 'stop',
+      },
     }));
   }, []);
 
@@ -676,10 +796,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           },
         };
 
+        const passedGate = isCourseStep(lesson.stepKind) && analysis.accuracy >= MIN_PASS_ACCURACY;
         const completedLessonIds =
-          lesson.stepKind !== 'adaptive' &&
-          lesson.stepKind !== 'sprint' &&
-          !norm.completedLessonIds.includes(lesson.id)
+          passedGate && !norm.completedLessonIds.includes(lesson.id)
             ? [...norm.completedLessonIds, lesson.id]
             : norm.completedLessonIds;
 
@@ -915,6 +1034,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     completeOnboardingWithLevel,
     startLesson,
     startAdaptivePractice,
+    startQuickWarmup,
+    startCodePractice,
     startFreeSprint,
     goToNextLesson,
     switchLanguage,
@@ -924,7 +1045,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     deleteProfile,
     setGuideLevel,
     cycleGuideLevel,
+    setSoundProfile,
     toggleSound,
+    setErrorMode,
+    toggleErrorMode,
     toggleEmulateLayout,
     toggleTheme,
     toggleSpeedUnit,
