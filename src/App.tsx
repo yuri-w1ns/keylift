@@ -22,6 +22,7 @@ const ViewShell: React.FC = () => {
     createProfile,
     updateProfile,
     deleteProfile,
+    clearActiveProfileHistory,
   } = useApp();
 
   const [profileModal, setProfileModal] = useState<'create' | 'edit' | null>(null);
@@ -111,6 +112,7 @@ const ViewShell: React.FC = () => {
             canDelete={profiles.length > 1}
             onSave={(input) => updateProfile(activeProfile.id, input)}
             onDelete={() => deleteProfile(activeProfile.id)}
+            onResetHistory={clearActiveProfileHistory}
             onClose={() => setProfileModal(null)}
           />
         )}

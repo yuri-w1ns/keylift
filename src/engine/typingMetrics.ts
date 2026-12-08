@@ -1,6 +1,8 @@
+import { FINGER_META, findKeyForChar } from '../data/keyboardLayouts';
 import type {
   BigramAggregate,
   DiagnosticReport,
+  HandFingerBalance,
   KeyAggregate,
   KeystrokeEvent,
   Language,
@@ -8,6 +10,9 @@ import type {
   SkillLevel,
   SlowWordStat,
 } from '../types';
+
+export const MAX_VALID_KEYSTROKE_MS = 1500;
+export const MIN_SAMPLES_FOR_WEAK_RANKING = 8;
 
 export function calculateWpm(correctChars: number, elapsedMs: number): number {
   if (correctChars <= 0 || elapsedMs <= 0) return 0;
@@ -28,11 +33,10 @@ export function calculateAccuracy(totalTyped: number, errors: number): number {
 }
 
 export function calculateRhythmConsistency(intervalsMs: number[]): number {
-  const filtered = intervalsMs.filter((d) => d > 20 && d < 2500);
+  const filtered = intervalsMs.filter((d) => d > 20 && d < MAX_VALID_KEYSTROKE_MS);
   if (filtered.length < 3) return 100;
 
   const sorted = [...filtered].sort((a, b) => a - b);
-  // Trim top/bottom 10% to ignore intentional reading pauses
   const trimCount = Math.floor(sorted.length * 0.1);
   const core = sorted.slice(trimCount, sorted.length - trimCount);
   const sample = core.length >= 3 ? core : sorted;
@@ -44,8 +48,128 @@ export function calculateRhythmConsistency(intervalsMs: number[]): number {
   const stdDev = Math.sqrt(variance);
   const cv = stdDev / mean;
 
-  // Map CV ~0.12 -> ~95%, CV ~0.85 -> ~25%
   return Math.max(10, Math.min(100, Math.round((1 - Math.min(cv, 1.1) * 0.78) * 100)));
+}
+
+export function getAvgLatencyMs(stat: KeyAggregate | BigramAggregate): number {
+  if (stat.timedHits !== undefined) {
+    return stat.timedHits > 0 ? Math.round(stat.totalTimeMs / stat.timedHits) : 0;
+  }
+  return stat.hits > 0 ? Math.round(stat.totalTimeMs / stat.hits) : 0;
+}
+
+export function getRankedWeakKeys(
+  metrics: Record<string, KeyAggregate>,
+  minHits = MIN_SAMPLES_FOR_WEAK_RANKING
+): Array<{ key: string; avgMs: number; errorRate: number; hits: number }> {
+  return Object.entries(metrics)
+    .filter(([k, stat]) => k !== ' ' && stat.hits >= minHits)
+    .map(([key, stat]) => ({
+      key,
+      avgMs: getAvgLatencyMs(stat),
+      errorRate: stat.hits > 0 ? Math.round((stat.errors / stat.hits) * 100) : 0,
+      hits: stat.hits,
+    }))
+    .filter((item) => item.avgMs > 0 || item.errorRate > 0)
+    .sort((a, b) => b.errorRate * 8 + b.avgMs - (a.errorRate * 8 + a.avgMs))
+    .slice(0, 6);
+}
+
+export function getRankedWeakBigrams(
+  metrics: Record<string, BigramAggregate>,
+  minHits = MIN_SAMPLES_FOR_WEAK_RANKING
+): Array<{ bigram: string; avgMs: number; errorRate: number; hits: number }> {
+  return Object.entries(metrics)
+    .filter(([, stat]) => stat.hits >= minHits)
+    .map(([bigram, stat]) => ({
+      bigram,
+      avgMs: getAvgLatencyMs(stat),
+      errorRate: stat.hits > 0 ? Math.round((stat.errors / stat.hits) * 100) : 0,
+      hits: stat.hits,
+    }))
+    .filter((item) => item.avgMs > 0 || item.errorRate > 0)
+    .sort((a, b) => b.errorRate * 8 + b.avgMs - (a.errorRate * 8 + a.avgMs))
+    .slice(0, 6);
+}
+
+export function computeHandFingerBalance(
+  keyMetrics: Record<string, KeyAggregate>,
+  lang: Language
+): HandFingerBalance {
+  const handBuckets = {
+    left: { hits: 0, errors: 0, totalTimeMs: 0, timedHits: 0 },
+    right: { hits: 0, errors: 0, totalTimeMs: 0, timedHits: 0 },
+  };
+
+  const zoneMeta: Array<{
+    zone: 'index' | 'middle' | 'ring' | 'pinky';
+    labelRu: string;
+    hex: string;
+  }> = [
+    { zone: 'index', labelRu: 'Указательные', hex: '#4285F4' },
+    { zone: 'middle', labelRu: 'Средние', hex: '#34A853' },
+    { zone: 'ring', labelRu: 'Безымянные', hex: '#F9AB00' },
+    { zone: 'pinky', labelRu: 'Мизинцы', hex: '#EA4335' },
+  ];
+
+  const zoneBuckets: Record<
+    'index' | 'middle' | 'ring' | 'pinky',
+    { hits: number; errors: number; totalTimeMs: number; timedHits: number }
+  > = {
+    index: { hits: 0, errors: 0, totalTimeMs: 0, timedHits: 0 },
+    middle: { hits: 0, errors: 0, totalTimeMs: 0, timedHits: 0 },
+    ring: { hits: 0, errors: 0, totalTimeMs: 0, timedHits: 0 },
+    pinky: { hits: 0, errors: 0, totalTimeMs: 0, timedHits: 0 },
+  };
+
+  for (const [char, stat] of Object.entries(keyMetrics)) {
+    if (char === ' ' || stat.hits <= 0) continue;
+    const lookup = findKeyForChar(char, lang);
+    if (!lookup) continue;
+
+    const fingerMeta = FINGER_META[lookup.key.finger];
+    const hand = fingerMeta.hand;
+    const timed = stat.timedHits ?? stat.hits;
+
+    handBuckets[hand].hits += stat.hits;
+    handBuckets[hand].errors += stat.errors;
+    handBuckets[hand].totalTimeMs += stat.totalTimeMs;
+    handBuckets[hand].timedHits += timed;
+
+    if (
+      fingerMeta.zone === 'index' ||
+      fingerMeta.zone === 'middle' ||
+      fingerMeta.zone === 'ring' ||
+      fingerMeta.zone === 'pinky'
+    ) {
+      zoneBuckets[fingerMeta.zone].hits += stat.hits;
+      zoneBuckets[fingerMeta.zone].errors += stat.errors;
+      zoneBuckets[fingerMeta.zone].totalTimeMs += stat.totalTimeMs;
+      zoneBuckets[fingerMeta.zone].timedHits += timed;
+    }
+  }
+
+  const summarize = (b: {
+    hits: number;
+    errors: number;
+    totalTimeMs: number;
+    timedHits: number;
+  }) => ({
+    hits: b.hits,
+    avgMs: b.timedHits > 0 ? Math.round(b.totalTimeMs / b.timedHits) : 0,
+    accuracy: b.hits > 0 ? Math.max(0, Math.round(((b.hits - b.errors) / b.hits) * 100)) : 100,
+  });
+
+  return {
+    leftHand: summarize(handBuckets.left),
+    rightHand: summarize(handBuckets.right),
+    zones: zoneMeta.map((zm) => ({
+      zone: zm.zone,
+      labelRu: zm.labelRu,
+      hex: zm.hex,
+      ...summarize(zoneBuckets[zm.zone]),
+    })),
+  };
 }
 
 function normalizeCharKey(ch: string): string {
@@ -72,28 +196,32 @@ export function analyzeSession(
   for (const ev of events) {
     const keyChar = normalizeCharKey(ev.expected);
     if (!keyStats[keyChar]) {
-      keyStats[keyChar] = { hits: 0, errors: 0, totalTimeMs: 0 };
+      keyStats[keyChar] = { hits: 0, errors: 0, totalTimeMs: 0, timedHits: 0 };
     }
     keyStats[keyChar].hits += 1;
     if (!ev.correct) {
       keyStats[keyChar].errors += 1;
     }
 
-    const boundedDelta = ev.deltaMs > 0 && ev.deltaMs < 3000 ? ev.deltaMs : 0;
-    if (boundedDelta > 0) {
-      keyStats[keyChar].totalTimeMs += boundedDelta;
-      intervals.push(boundedDelta);
+    // Filter out micro-pauses >= MAX_VALID_KEYSTROKE_MS so thinking pauses don't skew finger speed
+    const isValidSpeedSample = ev.deltaMs > 0 && ev.deltaMs < MAX_VALID_KEYSTROKE_MS;
+    if (isValidSpeedSample) {
+      keyStats[keyChar].totalTimeMs += ev.deltaMs;
+      keyStats[keyChar].timedHits = (keyStats[keyChar].timedHits ?? 0) + 1;
+      intervals.push(ev.deltaMs);
     }
 
-    // Track bigram on non-space sequential characters
     if (prevCorrectChar && prevCorrectChar !== ' ' && keyChar !== ' ') {
       const bg = `${prevCorrectChar}${keyChar}`;
       if (!bigramStats[bg]) {
-        bigramStats[bg] = { hits: 0, errors: 0, totalTimeMs: 0 };
+        bigramStats[bg] = { hits: 0, errors: 0, totalTimeMs: 0, timedHits: 0 };
       }
       bigramStats[bg].hits += 1;
       if (!ev.correct) bigramStats[bg].errors += 1;
-      if (boundedDelta > 0) bigramStats[bg].totalTimeMs += boundedDelta;
+      if (isValidSpeedSample) {
+        bigramStats[bg].totalTimeMs += ev.deltaMs;
+        bigramStats[bg].timedHits = (bigramStats[bg].timedHits ?? 0) + 1;
+      }
     }
 
     if (ev.correct) {
@@ -130,7 +258,7 @@ export function analyzeSession(
       const charEvents = eventsByIndex.get(i) ?? [];
       for (const ce of charEvents) {
         if (!ce.correct) wordErrors++;
-        if (ce.deltaMs > 0 && ce.deltaMs < 3000) {
+        if (ce.deltaMs > 0 && ce.deltaMs < MAX_VALID_KEYSTROKE_MS) {
           totalMs += ce.deltaMs;
           count++;
         }
@@ -155,28 +283,10 @@ export function analyzeSession(
     .sort((a, b) => b.errors * 200 + b.avgLatencyMs - (a.errors * 200 + a.avgLatencyMs))
     .slice(0, 6);
 
-  const weakKeys = Object.entries(keyStats)
-    .filter(([k]) => k !== ' ')
-    .map(([key, stat]) => ({
-      key,
-      avgMs: stat.hits > 0 ? Math.round(stat.totalTimeMs / stat.hits) : 0,
-      errorRate: stat.hits > 0 ? Math.round((stat.errors / stat.hits) * 100) : 0,
-      hits: stat.hits,
-    }))
-    .sort((a, b) => b.errorRate * 8 + b.avgMs - (a.errorRate * 8 + a.avgMs))
-    .slice(0, 6);
+  // Within a single short session, rank with minHits = 2 while still ignoring >1.5s pauses
+  const weakKeys = getRankedWeakKeys(keyStats, 2);
+  const weakBigrams = getRankedWeakBigrams(bigramStats, 1);
 
-  const weakBigrams = Object.entries(bigramStats)
-    .map(([bigram, stat]) => ({
-      bigram,
-      avgMs: stat.hits > 0 ? Math.round(stat.totalTimeMs / stat.hits) : 0,
-      errorRate: stat.hits > 0 ? Math.round((stat.errors / stat.hits) * 100) : 0,
-      hits: stat.hits,
-    }))
-    .sort((a, b) => b.errorRate * 8 + b.avgMs - (a.errorRate * 8 + a.avgMs))
-    .slice(0, 6);
-
-  // Rolling WPM timeline in up to 10 segments
   const wpmTimeline: number[] = [];
   if (correctEvents.length >= 5) {
     const bucketCount = Math.min(10, Math.max(3, Math.floor(correctEvents.length / 6)));
@@ -273,13 +383,18 @@ export function mergeKeyMetrics(
   const next: Record<string, KeyAggregate> = { ...existing };
   for (const [key, stat] of Object.entries(incoming)) {
     const prev = next[key];
-    next[key] = prev
-      ? {
-          hits: prev.hits + stat.hits,
-          errors: prev.errors + stat.errors,
-          totalTimeMs: prev.totalTimeMs + stat.totalTimeMs,
-        }
-      : { ...stat };
+    const incomingTimed = stat.timedHits ?? stat.hits;
+    if (prev) {
+      const prevTimed = prev.timedHits ?? prev.hits;
+      next[key] = {
+        hits: prev.hits + stat.hits,
+        errors: prev.errors + stat.errors,
+        totalTimeMs: prev.totalTimeMs + stat.totalTimeMs,
+        timedHits: prevTimed + incomingTimed,
+      };
+    } else {
+      next[key] = { ...stat, timedHits: incomingTimed };
+    }
   }
   return next;
 }
@@ -291,13 +406,18 @@ export function mergeBigramMetrics(
   const next: Record<string, BigramAggregate> = { ...existing };
   for (const [bg, stat] of Object.entries(incoming)) {
     const prev = next[bg];
-    next[bg] = prev
-      ? {
-          hits: prev.hits + stat.hits,
-          errors: prev.errors + stat.errors,
-          totalTimeMs: prev.totalTimeMs + stat.totalTimeMs,
-        }
-      : { ...stat };
+    const incomingTimed = stat.timedHits ?? stat.hits;
+    if (prev) {
+      const prevTimed = prev.timedHits ?? prev.hits;
+      next[bg] = {
+        hits: prev.hits + stat.hits,
+        errors: prev.errors + stat.errors,
+        totalTimeMs: prev.totalTimeMs + stat.totalTimeMs,
+        timedHits: prevTimed + incomingTimed,
+      };
+    } else {
+      next[bg] = { ...stat, timedHits: incomingTimed };
+    }
   }
   return next;
 }

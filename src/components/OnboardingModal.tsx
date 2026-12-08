@@ -13,7 +13,7 @@ const LEVELS: Array<{
 }> = [
   {
     id: 'zero',
-    title: 'Полный ноль',
+    title: 'Базовый',
     desc: 'Никогда не печатал вслепую. Начнём с базовой постановки пальцев и домашнего ряда.',
     badge: 'Модуль 1 · Опора',
   },
@@ -32,17 +32,14 @@ const LEVELS: Array<{
 ];
 
 export const OnboardingModal: React.FC = () => {
-  const { activeProfile, completeOnboardingWithLevel, dismissOnboarding, setActiveView, switchProfile, profiles } =
+  const { activeProfile, completeOnboardingWithLevel, dismissOnboarding, setActiveView, switchLanguage } =
     useApp();
 
   const [selectedLang, setSelectedLang] = useState<Language>(activeProfile.language);
   const [selectedLevel, setSelectedLevel] = useState<SkillLevel>(activeProfile.level);
 
   const handleStartDiagnostic = () => {
-    const match = profiles.find((p) => p.language === selectedLang);
-    if (match) {
-      switchProfile(match.id);
-    }
+    switchLanguage(selectedLang);
     dismissOnboarding();
     setActiveView('diagnostic');
   };

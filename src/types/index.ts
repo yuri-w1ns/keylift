@@ -90,12 +90,27 @@ export interface KeyAggregate {
   hits: number;
   errors: number;
   totalTimeMs: number;
+  timedHits?: number;
 }
 
 export interface BigramAggregate {
   hits: number;
   errors: number;
   totalTimeMs: number;
+  timedHits?: number;
+}
+
+export interface HandFingerBalance {
+  leftHand: { hits: number; avgMs: number; accuracy: number };
+  rightHand: { hits: number; avgMs: number; accuracy: number };
+  zones: Array<{
+    zone: 'index' | 'middle' | 'ring' | 'pinky';
+    labelRu: string;
+    hex: string;
+    hits: number;
+    avgMs: number;
+    accuracy: number;
+  }>;
 }
 
 export interface SlowWordStat {
@@ -174,6 +189,10 @@ export interface Profile {
   lessonBestWpm: Record<string, number>;
   keyMetrics: Record<string, KeyAggregate>;
   bigramMetrics: Record<string, BigramAggregate>;
+  keyMetricsByLang?: Record<Language, Record<string, KeyAggregate>>;
+  bigramMetricsByLang?: Record<Language, Record<string, BigramAggregate>>;
+  levelByLang?: Record<Language, SkillLevel>;
+  diagnosticByLang?: Partial<Record<Language, DiagnosticReport>>;
   sessionLogs: SessionLog[];
   dailyActivity: Record<string, DailyActivity>;
   lastDiagnostic?: DiagnosticReport;

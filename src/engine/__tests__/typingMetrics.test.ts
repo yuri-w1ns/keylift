@@ -16,7 +16,11 @@ import {
   calculateCpm,
   calculateRhythmConsistency,
   calculateWpm,
+  computeHandFingerBalance,
   evaluateDiagnostic,
+  getAvgLatencyMs,
+  getRankedWeakBigrams,
+  getRankedWeakKeys,
 } from '../typingMetrics';
 
 describe('typingMetrics core math', () => {
@@ -159,5 +163,52 @@ describe('adaptiveDrill and keyboard layouts', () => {
     for (const ch of DIAGNOSTIC_TEXT_EN) {
       expect(findKeyForChar(ch, 'en'), `EN diagnostic char '${ch}'`).not.toBeNull();
     }
+  });
+});
+
+describe('outlier filtering, sample threshold, and hand/finger balance', () => {
+  it('ignores >1500ms micro-pauses from key latency averages and enforces 8-sample weak ranking threshold', () => {
+    const events: KeystrokeEvent[] = [
+      { index: 0, expected: 'а', actual: 'а', code: 'KeyF', correct: true, timestampMs: 0, deltaMs: 0 },
+      // 1650ms pause while thinking should NOT inflate key 'о' latency
+      { index: 1, expected: 'о', actual: 'о', code: 'KeyJ', correct: true, timestampMs: 1650, deltaMs: 1650 },
+      { index: 2, expected: 'о', actual: 'о', code: 'KeyJ', correct: true, timestampMs: 1850, deltaMs: 200 },
+    ];
+    const analysis = analyzeSession(events, 'аоо', 1850);
+    expect(analysis.keyStats['о'].hits).toBe(2);
+    expect(analysis.keyStats['о'].timedHits).toBe(1);
+    expect(getAvgLatencyMs(analysis.keyStats['о'])).toBe(200);
+
+    // 2 samples should not pass the >= 8 sample filter
+    expect(getRankedWeakKeys(analysis.keyStats, 8)).toHaveLength(0);
+    expect(getRankedWeakBigrams(analysis.bigramStats, 8)).toHaveLength(0);
+
+    // Once >= 8 samples accumulate, key appears in ranked output
+    const richMetrics = {
+      а: { hits: 10, errors: 1, totalTimeMs: 1800, timedHits: 10 },
+      ж: { hits: 9, errors: 2, totalTimeMs: 2250, timedHits: 9 },
+    };
+    const ranked = getRankedWeakKeys(richMetrics, 8);
+    expect(ranked[0].key).toBe('ж');
+    expect(ranked[0].avgMs).toBe(250);
+  });
+
+  it('computes left/right hand and finger-zone balance accurately', () => {
+    const balance = computeHandFingerBalance(
+      {
+        а: { hits: 10, errors: 0, totalTimeMs: 1500, timedHits: 10 }, // l-index: 150ms, 100%
+        о: { hits: 10, errors: 1, totalTimeMs: 2000, timedHits: 10 }, // r-index: 200ms, 90%
+        ж: { hits: 10, errors: 2, totalTimeMs: 3000, timedHits: 10 }, // r-pinky: 300ms, 80%
+      },
+      'ru'
+    );
+
+    expect(balance.leftHand.avgMs).toBe(150);
+    expect(balance.leftHand.accuracy).toBe(100);
+    expect(balance.rightHand.avgMs).toBe(250);
+    expect(balance.rightHand.accuracy).toBe(85);
+    const pinky = balance.zones.find((z) => z.zone === 'pinky');
+    expect(pinky?.avgMs).toBe(300);
+    expect(pinky?.accuracy).toBe(80);
   });
 });

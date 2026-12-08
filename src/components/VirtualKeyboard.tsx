@@ -19,23 +19,29 @@ function getHeatmapColor(
   language: Language,
   keyMetrics: Record<string, KeyAggregate>,
   heatmapMetric: 'errors' | 'speed'
-): { bg: string; border: string; text: string; badge?: string; title?: string } | null {
+): { bg: string; border: string; text: string; badge?: string; title?: string; isUnstudied?: boolean } | null {
   const mapping = keyDef[language];
   if (!mapping || keyDef.isModifier || mapping.base === ' ') return null;
 
   const stat = keyMetrics[mapping.base.toLowerCase()];
   if (!stat || stat.hits === 0) {
     return {
-      bg: 'var(--key-bg)',
-      border: 'transparent',
-      text: 'var(--ink-muted)',
-      title: `${mapping.base.toUpperCase()}: нет данных`,
+      bg: 'transparent',
+      border: 'var(--border-strong)',
+      text: 'var(--ink-ghost)',
+      title: `${mapping.base.toUpperCase()}: ещё не изучена`,
+      isUnstudied: true,
     };
   }
 
-  const avgMs = Math.round(stat.totalTimeMs / stat.hits);
+  const avgMs =
+    stat.timedHits !== undefined
+      ? stat.timedHits > 0
+        ? Math.round(stat.totalTimeMs / stat.timedHits)
+        : 0
+      : Math.round(stat.totalTimeMs / stat.hits);
   const errPct = Math.round((stat.errors / stat.hits) * 100);
-  const title = `${mapping.base.toUpperCase()} · ${stat.hits} нажатий · ${avgMs} мс · ${errPct}% ошибок`;
+  const title = `${mapping.base.toUpperCase()} · ${stat.hits} нажатий · ${avgMs > 0 ? `${avgMs} мс` : '—'} · ${errPct}% ошибок`;
 
   if (heatmapMetric === 'errors') {
     if (errPct === 0) {
@@ -65,7 +71,15 @@ function getHeatmapColor(
     };
   }
 
-  // Speed metric (ms)
+  if (avgMs === 0) {
+    return {
+      bg: 'var(--bg-subtle)',
+      border: 'var(--border-hairline)',
+      text: 'var(--ink-muted)',
+      title,
+    };
+  }
+
   if (avgMs <= 165) {
     return {
       bg: 'var(--zone-middle-bg)',
@@ -141,6 +155,7 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
               isPressed ? 'keycap--pressed' : '',
               isError ? 'keycap--error' : '',
               mode === 'heatmap' ? 'keycap--heatmap' : '',
+              heatStyle?.isUnstudied ? 'keycap--unstudied' : '',
             ]
               .filter(Boolean)
               .join(' ');

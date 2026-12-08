@@ -34,6 +34,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile }) => {
     activeProfile,
     activeView,
     setActiveView,
+    switchLanguage,
     switchProfile,
     settings,
     isZenMode,
@@ -106,7 +107,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile }) => {
               onClick={() => setDropdownOpen((v) => !v)}
               aria-expanded={dropdownOpen}
               aria-haspopup="menu"
-              title={`Активный профиль: ${activeProfile.name}`}
+              title={`Профиль: ${activeProfile.name}`}
             >
               <span
                 className="profile-chip__dot"
@@ -128,35 +129,72 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile }) => {
                   exit={{ opacity: 0, y: 4, scale: 0.97 }}
                   transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  {profiles.map((p) => {
-                    const isCurrent = p.id === activeProfile.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        role="menuitem"
-                        className={`profile-dropdown__item ${
-                          isCurrent ? 'profile-dropdown__item--active' : ''
-                        }`}
-                        onClick={() => {
-                          switchProfile(p.id);
-                          setDropdownOpen(false);
-                        }}
-                      >
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span
-                            className="profile-chip__dot"
-                            style={{ backgroundColor: p.accentColor }}
-                          />
-                          <span>{p.name}</span>
-                        </span>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span className="profile-chip__lang">{p.language.toUpperCase()}</span>
-                          {isCurrent && <Check size={14} />}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  <div className="profile-dropdown__section">Раскладка</div>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="switch-lang-ru"
+                    className={`profile-dropdown__item ${
+                      activeProfile.language === 'ru' ? 'profile-dropdown__item--active' : ''
+                    }`}
+                    onClick={() => {
+                      switchLanguage('ru');
+                      setDropdownOpen(false);
+                    }}
+                  >
+                    <span>Русский · ЙЦУКЕН</span>
+                    {activeProfile.language === 'ru' && <Check size={14} />}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="switch-lang-en"
+                    className={`profile-dropdown__item ${
+                      activeProfile.language === 'en' ? 'profile-dropdown__item--active' : ''
+                    }`}
+                    onClick={() => {
+                      switchLanguage('en');
+                      setDropdownOpen(false);
+                    }}
+                  >
+                    <span>English · QWERTY</span>
+                    {activeProfile.language === 'en' && <Check size={14} />}
+                  </button>
+
+                  {profiles.length > 1 && (
+                    <>
+                      <div className="profile-dropdown__divider" />
+                      <div className="profile-dropdown__section">Профили</div>
+                      {profiles.map((p) => {
+                        const isCurrent = p.id === activeProfile.id;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            role="menuitem"
+                            className={`profile-dropdown__item ${
+                              isCurrent ? 'profile-dropdown__item--active' : ''
+                            }`}
+                            onClick={() => {
+                              switchProfile(p.id);
+                              setDropdownOpen(false);
+                            }}
+                          >
+                            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span
+                                className="profile-chip__dot"
+                                style={{ backgroundColor: p.accentColor }}
+                              />
+                              <span>{p.name}</span>
+                            </span>
+                            {isCurrent && <Check size={14} />}
+                          </button>
+                        );
+                      })}
+                    </>
+                  )}
 
                   <div className="profile-dropdown__divider" />
 

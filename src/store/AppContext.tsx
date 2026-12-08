@@ -3,12 +3,20 @@ import { CURRICULUM_EN, FREE_SPRINT_TEXTS_EN, getAllLessonsEn } from '../data/cu
 import { CURRICULUM_RU, FREE_SPRINT_TEXTS_RU, getAllLessonsRu } from '../data/curriculumRu';
 import { generateDemoHistory } from '../data/demoHistory';
 import { buildAdaptiveDrill } from '../engine/adaptiveDrill';
-import { mergeBigramMetrics, mergeKeyMetrics } from '../engine/typingMetrics';
+import {
+  getRankedWeakBigrams,
+  getRankedWeakKeys,
+  mergeBigramMetrics,
+  mergeKeyMetrics,
+} from '../engine/typingMetrics';
 import type {
   AppSettings,
   AppView,
+  BigramAggregate,
+  DailyActivity,
   DiagnosticReport,
   GuideLevel,
+  KeyAggregate,
   Language,
   Lesson,
   Module,
@@ -35,6 +43,14 @@ export function getAllLessons(lang: Language): Lesson[] {
   return lang === 'ru' ? getAllLessonsRu() : getAllLessonsEn();
 }
 
+export function findLessonById(lessonId: string): Lesson | null {
+  return (
+    getAllLessonsRu().find((l) => l.id === lessonId) ??
+    getAllLessonsEn().find((l) => l.id === lessonId) ??
+    null
+  );
+}
+
 export function getRecommendedLessonForLevel(lang: Language, level: SkillLevel): Lesson {
   const modules = getCurriculum(lang);
   if (level === 'zero') return modules[0].lessons[0];
@@ -45,17 +61,19 @@ export function getRecommendedLessonForLevel(lang: Language, level: SkillLevel):
 function makeStarterProfile(params: {
   id: string;
   name: string;
-  language: Language;
-  level: SkillLevel;
-  accentColor: string;
+  language?: Language;
+  level?: SkillLevel;
+  accentColor?: string;
   dailyGoalMinutes?: number;
 }): Profile {
+  const lang = params.language ?? 'ru';
+  const lvl = params.level ?? 'zero';
   return {
     id: params.id,
     name: params.name,
-    language: params.language,
-    level: params.level,
-    accentColor: params.accentColor,
+    language: lang,
+    level: lvl,
+    accentColor: params.accentColor ?? '#4285F4',
     dailyGoalMinutes: params.dailyGoalMinutes ?? 15,
     createdAt: new Date().toISOString(),
     totalTimeMs: 0,
@@ -67,31 +85,92 @@ function makeStarterProfile(params: {
     lessonBestWpm: {},
     keyMetrics: {},
     bigramMetrics: {},
+    keyMetricsByLang: { ru: {}, en: {} },
+    bigramMetricsByLang: { ru: {}, en: {} },
+    levelByLang: { ru: lvl, en: 'beginner' },
+    diagnosticByLang: {},
     sessionLogs: [],
     dailyActivity: {},
   };
 }
 
+function normalizeProfile(p: Profile): Profile {
+  const keyMetricsByLang: Record<Language, Record<string, KeyAggregate>> = {
+    ru: { ...(p.keyMetricsByLang?.ru ?? {}) },
+    en: { ...(p.keyMetricsByLang?.en ?? {}) },
+  };
+  if (Object.keys(keyMetricsByLang[p.language]).length === 0 && Object.keys(p.keyMetrics ?? {}).length > 0) {
+    keyMetricsByLang[p.language] = { ...p.keyMetrics };
+  }
+
+  const bigramMetricsByLang: Record<Language, Record<string, BigramAggregate>> = {
+    ru: { ...(p.bigramMetricsByLang?.ru ?? {}) },
+    en: { ...(p.bigramMetricsByLang?.en ?? {}) },
+  };
+  if (Object.keys(bigramMetricsByLang[p.language]).length === 0 && Object.keys(p.bigramMetrics ?? {}).length > 0) {
+    bigramMetricsByLang[p.language] = { ...p.bigramMetrics };
+  }
+
+  const levelByLang: Record<Language, SkillLevel> = {
+    ru: p.levelByLang?.ru ?? (p.language === 'ru' ? p.level : 'zero'),
+    en: p.levelByLang?.en ?? (p.language === 'en' ? p.level : 'beginner'),
+  };
+
+  const diagnosticByLang: Partial<Record<Language, DiagnosticReport>> = {
+    ...(p.diagnosticByLang ?? {}),
+  };
+  if (p.lastDiagnostic && !diagnosticByLang[p.lastDiagnostic.language]) {
+    diagnosticByLang[p.lastDiagnostic.language] = p.lastDiagnostic;
+  }
+
+  return {
+    ...p,
+    keyMetrics: keyMetricsByLang[p.language],
+    bigramMetrics: bigramMetricsByLang[p.language],
+    level: levelByLang[p.language],
+    lastDiagnostic: diagnosticByLang[p.language],
+    keyMetricsByLang,
+    bigramMetricsByLang,
+    levelByLang,
+    diagnosticByLang,
+  };
+}
+
+function mergeDailyActivities(
+  a: Record<string, DailyActivity>,
+  b: Record<string, DailyActivity>
+): Record<string, DailyActivity> {
+  const out: Record<string, DailyActivity> = { ...a };
+  for (const [date, item] of Object.entries(b)) {
+    const prev = out[date];
+    out[date] = prev
+      ? {
+          date,
+          chars: prev.chars + item.chars,
+          errors: prev.errors + item.errors,
+          durationMs: prev.durationMs + item.durationMs,
+          sessions: prev.sessions + item.sessions,
+          bestWpm: Math.max(prev.bestWpm, item.bestWpm),
+        }
+      : { ...item };
+  }
+  return out;
+}
+
 function createInitialPersistedState(): PersistedState {
-  const ruProfile = makeStarterProfile({
-    id: 'profile-ru-default',
-    name: 'Русский · Основной',
+  const mainProfile = makeStarterProfile({
+    id: 'profile-main',
+    name: 'Мой профиль',
     language: 'ru',
     level: 'zero',
     accentColor: '#4285F4',
-  });
-  const enProfile = makeStarterProfile({
-    id: 'profile-en-default',
-    name: 'English · Main',
-    language: 'en',
-    level: 'beginner',
-    accentColor: '#34A853',
+    dailyGoalMinutes: 15,
   });
 
   return {
     version: 1,
-    activeProfileId: ruProfile.id,
-    profiles: [ruProfile, enProfile],
+    activeProfileId: mainProfile.id,
+    profiles: [mainProfile],
     settings: {
       guideLevel: 'full',
       soundEnabled: true,
@@ -107,8 +186,71 @@ function loadNormalizedState(): PersistedState {
   const fallback = createInitialPersistedState();
   const loaded = storageAdapter.loadState();
   if (!loaded) return fallback;
+
+  let profiles = loaded.profiles.map(normalizeProfile);
+  let activeProfileId = loaded.activeProfileId;
+
+  // Migrate legacy 2-starter-profile layout ('profile-ru-default' + 'profile-en-default')
+  // into a single unified personal profile so streaks & activity calendar never split
+  const legacyRu = profiles.find((p) => p.id === 'profile-ru-default');
+  const legacyEn = profiles.find((p) => p.id === 'profile-en-default');
+  if (legacyRu && legacyEn && profiles.length === 2) {
+    const activeLang: Language = activeProfileId === legacyEn.id ? 'en' : 'ru';
+    const mergedLogs = [...legacyRu.sessionLogs, ...legacyEn.sessionLogs]
+      .sort((x, y) => new Date(y.timestamp).getTime() - new Date(x.timestamp).getTime())
+      .slice(0, 500);
+    const totalChars = legacyRu.totalChars + legacyEn.totalChars;
+    const totalErrors = legacyRu.totalErrors + legacyEn.totalErrors;
+    const totalTimeMs = legacyRu.totalTimeMs + legacyEn.totalTimeMs;
+    const bestWpm = Math.max(legacyRu.bestWpm, legacyEn.bestWpm);
+    const avgWpm =
+      mergedLogs.length > 0
+        ? Math.round(mergedLogs.reduce((s, l) => s + l.wpm, 0) / mergedLogs.length)
+        : 0;
+
+    const unified = normalizeProfile({
+      ...legacyRu,
+      id: 'profile-main',
+      name: 'Мой профиль',
+      language: activeLang,
+      level: activeLang === 'ru' ? legacyRu.level : legacyEn.level,
+      totalTimeMs,
+      totalChars,
+      totalErrors,
+      bestWpm,
+      avgWpm,
+      completedLessonIds: Array.from(
+        new Set([...legacyRu.completedLessonIds, ...legacyEn.completedLessonIds])
+      ),
+      lessonBestWpm: { ...legacyRu.lessonBestWpm, ...legacyEn.lessonBestWpm },
+      keyMetricsByLang: {
+        ru: legacyRu.keyMetricsByLang?.ru ?? legacyRu.keyMetrics,
+        en: legacyEn.keyMetricsByLang?.en ?? legacyEn.keyMetrics,
+      },
+      bigramMetricsByLang: {
+        ru: legacyRu.bigramMetricsByLang?.ru ?? legacyRu.bigramMetrics,
+        en: legacyEn.bigramMetricsByLang?.en ?? legacyEn.bigramMetrics,
+      },
+      levelByLang: {
+        ru: legacyRu.level,
+        en: legacyEn.level,
+      },
+      diagnosticByLang: {
+        ...(legacyRu.lastDiagnostic ? { ru: legacyRu.lastDiagnostic } : {}),
+        ...(legacyEn.lastDiagnostic ? { en: legacyEn.lastDiagnostic } : {}),
+      },
+      sessionLogs: mergedLogs,
+      dailyActivity: mergeDailyActivities(legacyRu.dailyActivity, legacyEn.dailyActivity),
+    });
+
+    profiles = [unified];
+    activeProfileId = unified.id;
+  }
+
   return {
     ...loaded,
+    activeProfileId,
+    profiles,
     settings: {
       ...fallback.settings,
       ...loaded.settings,
@@ -148,6 +290,7 @@ interface AppContextValue {
   startAdaptivePractice: () => void;
   startFreeSprint: () => void;
   goToNextLesson: () => void;
+  switchLanguage: (lang: Language) => void;
   switchProfile: (profileId: string) => void;
   createProfile: (input: CreateProfileInput) => Profile;
   updateProfile: (profileId: string, patch: Partial<CreateProfileInput>) => void;
@@ -187,12 +330,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     getRecommendedLessonForLevel(activeProfile.language, activeProfile.level)
   );
 
-  // Persist every state change cleanly
   useEffect(() => {
     storageAdapter.saveState(persisted);
   }, [persisted]);
 
-  // Sync light / dark theme attribute on root <html>
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.dataset.theme = persisted.settings.theme;
@@ -226,6 +367,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   }, []);
 
+  const switchLanguage = useCallback((lang: Language) => {
+    setIsZenMode(false);
+    setPersisted((prev) => {
+      const updated = prev.profiles.map((p) => {
+        if (p.id !== prev.activeProfileId) return p;
+        const norm = normalizeProfile(p);
+        const nextLevel = norm.levelByLang?.[lang] ?? norm.level;
+        const nextKeys = norm.keyMetricsByLang?.[lang] ?? {};
+        const nextBigrams = norm.bigramMetricsByLang?.[lang] ?? {};
+        const nextDiag = norm.diagnosticByLang?.[lang];
+        setActiveLesson(getRecommendedLessonForLevel(lang, nextLevel));
+        return {
+          ...norm,
+          language: lang,
+          level: nextLevel,
+          keyMetrics: nextKeys,
+          bigramMetrics: nextBigrams,
+          lastDiagnostic: nextDiag,
+        };
+      });
+      return { ...prev, profiles: updated };
+    });
+  }, []);
+
   const switchProfile = useCallback((profileId: string) => {
     setIsZenMode(false);
     setPersisted((prev) => {
@@ -242,14 +407,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const completeOnboardingWithLevel = useCallback((lang: Language, level: SkillLevel) => {
     setIsZenMode(false);
     setPersisted((prev) => {
-      // Find matching language profile or update active profile language
-      const matching = prev.profiles.find((p) => p.language === lang) ?? prev.profiles[0];
-      const updatedProfiles = prev.profiles.map((p) =>
-        p.id === matching.id ? { ...p, level } : p
-      );
+      const updatedProfiles = prev.profiles.map((p) => {
+        if (p.id !== prev.activeProfileId) return p;
+        const norm = normalizeProfile(p);
+        return {
+          ...norm,
+          language: lang,
+          level,
+          levelByLang: {
+            ...(norm.levelByLang ?? { ru: 'zero', en: 'beginner' }),
+            [lang]: level,
+          },
+          keyMetrics: norm.keyMetricsByLang?.[lang] ?? {},
+          bigramMetrics: norm.bigramMetricsByLang?.[lang] ?? {},
+          lastDiagnostic: norm.diagnosticByLang?.[lang],
+        };
+      });
       return {
         ...prev,
-        activeProfileId: matching.id,
         profiles: updatedProfiles,
         settings: {
           ...prev.settings,
@@ -265,37 +440,51 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const startLesson = useCallback((lesson: Lesson) => {
     setIsZenMode(false);
+    setPersisted((prev) => {
+      const active = prev.profiles.find((p) => p.id === prev.activeProfileId);
+      if (!active || active.language === lesson.language) return prev;
+      return {
+        ...prev,
+        profiles: prev.profiles.map((p) => {
+          if (p.id !== prev.activeProfileId) return p;
+          const norm = normalizeProfile(p);
+          const lang = lesson.language;
+          return {
+            ...norm,
+            language: lang,
+            level: norm.levelByLang?.[lang] ?? norm.level,
+            keyMetrics: norm.keyMetricsByLang?.[lang] ?? {},
+            bigramMetrics: norm.bigramMetricsByLang?.[lang] ?? {},
+            lastDiagnostic: norm.diagnosticByLang?.[lang],
+          };
+        }),
+      };
+    });
     setActiveLesson(lesson);
     setActiveViewState('train');
   }, []);
 
   const startAdaptivePractice = useCallback(() => {
     setIsZenMode(false);
-    const weakBigrams = Object.entries(activeProfile.bigramMetrics)
-      .filter(([, s]) => s.hits >= 1)
-      .sort((a, b) => {
-        const aLat = a[1].totalTimeMs / Math.max(1, a[1].hits);
-        const bLat = b[1].totalTimeMs / Math.max(1, b[1].hits);
-        const aErr = (a[1].errors / Math.max(1, a[1].hits)) * 450;
-        const bErr = (b[1].errors / Math.max(1, b[1].hits)) * 450;
-        return bLat + bErr - (aLat + aErr);
-      })
-      .slice(0, 3)
-      .map(([bg]) => bg);
+    const lang = activeProfile.language;
+    const keySource = activeProfile.keyMetricsByLang?.[lang] ?? activeProfile.keyMetrics;
+    const bgSource = activeProfile.bigramMetricsByLang?.[lang] ?? activeProfile.bigramMetrics;
 
-    const weakKeys = Object.entries(activeProfile.keyMetrics)
-      .filter(([k]) => k !== ' ')
-      .sort((a, b) => {
-        const aLat = a[1].totalTimeMs / Math.max(1, a[1].hits);
-        const bLat = b[1].totalTimeMs / Math.max(1, b[1].hits);
-        const aErr = (a[1].errors / Math.max(1, a[1].hits)) * 500;
-        const bErr = (b[1].errors / Math.max(1, b[1].hits)) * 500;
-        return bLat + bErr - (aLat + aErr);
-      })
-      .slice(0, 4)
-      .map(([k]) => k);
+    let rankedBigrams = getRankedWeakBigrams(bgSource, 8);
+    if (rankedBigrams.length < 2) {
+      rankedBigrams = getRankedWeakBigrams(bgSource, 3);
+    }
 
-    const drill = buildAdaptiveDrill(activeProfile.language, weakKeys, weakBigrams);
+    let rankedKeys = getRankedWeakKeys(keySource, 8);
+    if (rankedKeys.length < 2) {
+      rankedKeys = getRankedWeakKeys(keySource, 3);
+    }
+
+    const drill = buildAdaptiveDrill(
+      lang,
+      rankedKeys.map((k) => k.key),
+      rankedBigrams.map((b) => b.bigram)
+    );
     setActiveLesson(drill);
     setActiveViewState('train');
   }, [activeProfile]);
@@ -335,7 +524,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const createProfile = useCallback((input: CreateProfileInput): Profile => {
     const newProfile = makeStarterProfile({
       id: `profile-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: input.name.trim() || (input.language === 'ru' ? 'Новый профиль' : 'New Profile'),
+      name: input.name.trim() || 'Новый профиль',
       language: input.language,
       level: input.level,
       accentColor: input.accentColor,
@@ -355,19 +544,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPersisted((prev) => {
       const updated = prev.profiles.map((p) => {
         if (p.id !== profileId) return p;
+        const norm = normalizeProfile(p);
+        const targetLang = patch.language ?? norm.language;
+        const nextLevel = patch.level ?? norm.level;
         return {
-          ...p,
-          name: patch.name !== undefined ? patch.name.trim() || p.name : p.name,
-          language: patch.language ?? p.language,
-          level: patch.level ?? p.level,
-          accentColor: patch.accentColor ?? p.accentColor,
-          dailyGoalMinutes: patch.dailyGoalMinutes ?? p.dailyGoalMinutes,
+          ...norm,
+          name: patch.name !== undefined ? patch.name.trim() || norm.name : norm.name,
+          language: targetLang,
+          level: nextLevel,
+          levelByLang: {
+            ...(norm.levelByLang ?? { ru: 'zero', en: 'beginner' }),
+            [targetLang]: nextLevel,
+          },
+          accentColor: patch.accentColor ?? norm.accentColor,
+          dailyGoalMinutes: patch.dailyGoalMinutes ?? norm.dailyGoalMinutes,
         };
       });
-      const currentActive = updated.find((p) => p.id === prev.activeProfileId);
-      if (currentActive && currentActive.id === profileId && patch.language) {
-        setActiveLesson(getRecommendedLessonForLevel(currentActive.language, currentActive.level));
-      }
       return { ...prev, profiles: updated };
     });
   }, []);
@@ -464,14 +656,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       profiles: prev.profiles.map((p) => {
         if (p.id !== prev.activeProfileId) return p;
+        const norm = normalizeProfile(p);
+        const lang = lesson.language;
 
-        const nextLogs = [logEntry, ...p.sessionLogs].slice(0, 500);
+        const nextLogs = [logEntry, ...norm.sessionLogs].slice(0, 500);
         const avgWpm = Math.round(
           nextLogs.reduce((acc, item) => acc + item.wpm, 0) / nextLogs.length
         );
-        const prevDay = p.dailyActivity[todayKey];
+        const prevDay = norm.dailyActivity[todayKey];
         const nextDaily = {
-          ...p.dailyActivity,
+          ...norm.dailyActivity,
           [todayKey]: {
             date: todayKey,
             chars: (prevDay?.chars ?? 0) + analysis.totalChars,
@@ -485,24 +679,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const completedLessonIds =
           lesson.stepKind !== 'adaptive' &&
           lesson.stepKind !== 'sprint' &&
-          !p.completedLessonIds.includes(lesson.id)
-            ? [...p.completedLessonIds, lesson.id]
-            : p.completedLessonIds;
+          !norm.completedLessonIds.includes(lesson.id)
+            ? [...norm.completedLessonIds, lesson.id]
+            : norm.completedLessonIds;
+
+        const mergedLangKeys = mergeKeyMetrics(
+          norm.keyMetricsByLang?.[lang] ?? {},
+          analysis.keyStats
+        );
+        const mergedLangBigrams = mergeBigramMetrics(
+          norm.bigramMetricsByLang?.[lang] ?? {},
+          analysis.bigramStats
+        );
+
+        const nextKeyMetricsByLang: Record<Language, Record<string, KeyAggregate>> = {
+          ru: norm.keyMetricsByLang?.ru ?? {},
+          en: norm.keyMetricsByLang?.en ?? {},
+          [lang]: mergedLangKeys,
+        };
+        const nextBigramMetricsByLang: Record<Language, Record<string, BigramAggregate>> = {
+          ru: norm.bigramMetricsByLang?.ru ?? {},
+          en: norm.bigramMetricsByLang?.en ?? {},
+          [lang]: mergedLangBigrams,
+        };
 
         return {
-          ...p,
-          totalTimeMs: p.totalTimeMs + analysis.elapsedMs,
-          totalChars: p.totalChars + analysis.totalChars,
-          totalErrors: p.totalErrors + analysis.errors,
-          bestWpm: Math.max(p.bestWpm, analysis.wpm),
+          ...norm,
+          totalTimeMs: norm.totalTimeMs + analysis.elapsedMs,
+          totalChars: norm.totalChars + analysis.totalChars,
+          totalErrors: norm.totalErrors + analysis.errors,
+          bestWpm: Math.max(norm.bestWpm, analysis.wpm),
           avgWpm,
           completedLessonIds,
           lessonBestWpm: {
-            ...p.lessonBestWpm,
-            [lesson.id]: Math.max(p.lessonBestWpm[lesson.id] ?? 0, analysis.wpm),
+            ...norm.lessonBestWpm,
+            [lesson.id]: Math.max(norm.lessonBestWpm[lesson.id] ?? 0, analysis.wpm),
           },
-          keyMetrics: mergeKeyMetrics(p.keyMetrics, analysis.keyStats),
-          bigramMetrics: mergeBigramMetrics(p.bigramMetrics, analysis.bigramStats),
+          keyMetrics: nextKeyMetricsByLang[norm.language],
+          bigramMetrics: nextBigramMetricsByLang[norm.language],
+          keyMetricsByLang: nextKeyMetricsByLang,
+          bigramMetricsByLang: nextBigramMetricsByLang,
           sessionLogs: nextLogs,
           dailyActivity: nextDaily,
         };
@@ -516,12 +732,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       settings: { ...prev.settings, onboardingCompleted: true },
       profiles: prev.profiles.map((p) => {
         if (p.id !== prev.activeProfileId) return p;
+        const norm = normalizeProfile(p);
+        const lang = report.language;
+        const mergedLangKeys = mergeKeyMetrics(
+          norm.keyMetricsByLang?.[lang] ?? {},
+          report.analysis.keyStats
+        );
+        const mergedLangBigrams = mergeBigramMetrics(
+          norm.bigramMetricsByLang?.[lang] ?? {},
+          report.analysis.bigramStats
+        );
+
+        const nextKeyMetricsByLang: Record<Language, Record<string, KeyAggregate>> = {
+          ru: norm.keyMetricsByLang?.ru ?? {},
+          en: norm.keyMetricsByLang?.en ?? {},
+          [lang]: mergedLangKeys,
+        };
+        const nextBigramMetricsByLang: Record<Language, Record<string, BigramAggregate>> = {
+          ru: norm.bigramMetricsByLang?.ru ?? {},
+          en: norm.bigramMetricsByLang?.en ?? {},
+          [lang]: mergedLangBigrams,
+        };
+        const nextLevelByLang: Record<Language, SkillLevel> = {
+          ru: norm.levelByLang?.ru ?? 'zero',
+          en: norm.levelByLang?.en ?? 'beginner',
+          [lang]: report.assignedLevel,
+        };
+        const nextDiagnosticByLang: Partial<Record<Language, DiagnosticReport>> = {
+          ...(norm.diagnosticByLang ?? {}),
+          [lang]: report,
+        };
+
         return {
-          ...p,
-          level: report.assignedLevel,
-          lastDiagnostic: report,
-          keyMetrics: mergeKeyMetrics(p.keyMetrics, report.analysis.keyStats),
-          bigramMetrics: mergeBigramMetrics(p.bigramMetrics, report.analysis.bigramStats),
+          ...norm,
+          level: nextLevelByLang[norm.language],
+          lastDiagnostic: nextDiagnosticByLang[norm.language],
+          keyMetrics: nextKeyMetricsByLang[norm.language],
+          bigramMetrics: nextBigramMetricsByLang[norm.language],
+          keyMetricsByLang: nextKeyMetricsByLang,
+          bigramMetricsByLang: nextBigramMetricsByLang,
+          levelByLang: nextLevelByLang,
+          diagnosticByLang: nextDiagnosticByLang,
         };
       }),
     }));
@@ -532,10 +783,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       profiles: prev.profiles.map((p) => {
         if (p.id !== prev.activeProfileId) return p;
-        const demo = generateDemoHistory(p.language);
+        const demoRu = generateDemoHistory('ru');
+        const demoEn = generateDemoHistory('en');
+        const combinedLogs = [...demoRu.sessionLogs, ...demoEn.sessionLogs]
+          .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+          .slice(0, 60);
+        const avgWpm = Math.round(
+          combinedLogs.reduce((acc, s) => acc + s.wpm, 0) / Math.max(1, combinedLogs.length)
+        );
         return {
           ...p,
-          ...demo,
+          totalTimeMs: demoRu.totalTimeMs + demoEn.totalTimeMs,
+          totalChars: demoRu.totalChars + demoEn.totalChars,
+          totalErrors: demoRu.totalErrors + demoEn.totalErrors,
+          bestWpm: Math.max(demoRu.bestWpm, demoEn.bestWpm),
+          avgWpm,
+          completedLessonIds: [...demoRu.completedLessonIds, ...demoEn.completedLessonIds],
+          lessonBestWpm: { ...demoRu.lessonBestWpm, ...demoEn.lessonBestWpm },
+          keyMetrics: p.language === 'ru' ? demoRu.keyMetrics : demoEn.keyMetrics,
+          bigramMetrics: p.language === 'ru' ? demoRu.bigramMetrics : demoEn.bigramMetrics,
+          keyMetricsByLang: { ru: demoRu.keyMetrics, en: demoEn.keyMetrics },
+          bigramMetricsByLang: { ru: demoRu.bigramMetrics, en: demoEn.bigramMetrics },
+          sessionLogs: combinedLogs,
+          dailyActivity: mergeDailyActivities(demoRu.dailyActivity, demoEn.dailyActivity),
         };
       }),
     }));
@@ -557,6 +827,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           lessonBestWpm: {},
           keyMetrics: {},
           bigramMetrics: {},
+          keyMetricsByLang: { ru: {}, en: {} },
+          bigramMetricsByLang: { ru: {}, en: {} },
+          diagnosticByLang: {},
           sessionLogs: [],
           dailyActivity: {},
           lastDiagnostic: undefined,
@@ -575,7 +848,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!parsed || !parsed.name || (parsed.language !== 'ru' && parsed.language !== 'en')) {
         return { ok: false, error: 'Некорректный формат файла профиля.' };
       }
-      const imported: Profile = {
+      const imported = normalizeProfile({
         ...makeStarterProfile({
           id: `profile-${Date.now()}`,
           name: parsed.name,
@@ -586,7 +859,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }),
         ...parsed,
         id: `profile-${Date.now()}`,
-      };
+      });
 
       setPersisted((prev) => ({
         ...prev,
@@ -644,6 +917,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     startAdaptivePractice,
     startFreeSprint,
     goToNextLesson,
+    switchLanguage,
     switchProfile,
     createProfile,
     updateProfile,
