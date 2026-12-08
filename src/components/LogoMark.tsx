@@ -1,42 +1,21 @@
 import React from 'react';
+import keycapLogoUrl from '../assets/logo-keycap.png';
 
 interface LogoMarkProps {
   size?: number;
+  className?: string;
 }
 
-export const LogoMark: React.FC<LogoMarkProps> = ({ size = 28 }) => {
+export const LogoMark: React.FC<LogoMarkProps> = ({ size = 28, className }) => {
   return (
-    <svg
+    <img
+      src={keycapLogoUrl}
+      alt=""
       width={size}
       height={size}
-      viewBox="0 0 48 48"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
+      draggable={false}
       aria-hidden="true"
-    >
-      <rect
-        x="7"
-        y="7"
-        width="34"
-        height="27"
-        rx="8"
-        fill="var(--bg-canvas)"
-        stroke="var(--ink-primary)"
-        strokeWidth="2.4"
-      />
-      <line
-        x1="13"
-        y1="41"
-        x2="35"
-        y2="41"
-        stroke="var(--ink-primary)"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-      <circle cx="15.5" cy="20.5" r="2.3" fill="#4285F4" />
-      <circle cx="21.2" cy="20.5" r="2.3" fill="#EA4335" />
-      <circle cx="26.8" cy="20.5" r="2.3" fill="#FBBC04" />
-      <circle cx="32.5" cy="20.5" r="2.3" fill="#34A853" />
-    </svg>
+      className={className ? `logo-keycap-img ${className}` : 'logo-keycap-img'}
+    />
   );
 };

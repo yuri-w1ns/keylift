@@ -53,13 +53,34 @@
 .brand-btn {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   padding: 4px 0;
   transition: opacity 0.15s ease;
 }
 
 .brand-btn:hover {
-  opacity: 0.78;
+  opacity: 0.88;
+}
+
+.logo-keycap-img {
+  display: block;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.18));
+  transition: transform 0.16s var(--ease-antigravity), filter 0.16s ease;
+}
+
+:root[data-theme='dark'] .logo-keycap-img {
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.32)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+}
+
+.brand-btn:hover .logo-keycap-img {
+  transform: translateY(-1.5px);
+}
+
+.brand-btn:active .logo-keycap-img {
+  transform: translateY(1.5px) scale(0.95);
 }
 
 .brand-wordmark {
@@ -247,7 +268,7 @@
   color: var(--ink-primary);
 }
 
-/* Boot Loader Overlay */
+/* Boot Loader Overlay (Tactile Keycap Press-to-Open) */
 .boot-overlay {
   position: fixed;
   inset: 0;
@@ -265,56 +286,82 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 14px;
   max-width: 340px;
   width: 100%;
 }
 
-.boot-orb-orbit {
+.boot-keycap-stage {
   position: relative;
-  width: 92px;
-  height: 92px;
+  width: 156px;
+  height: 144px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+.boot-actuation-ring {
+  position: absolute;
+  width: 112px;
+  height: 68px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-primary);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+:root[data-theme='dark'] .boot-actuation-ring {
+  border-color: rgba(255, 255, 255, 0.52);
+}
+
+.boot-keycap-shadow {
+  position: absolute;
+  bottom: 18px;
+  width: 88px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(15, 23, 42, 0.42) 0%,
+    rgba(15, 23, 42, 0.14) 55%,
+    transparent 75%
+  );
+  filter: blur(6px);
+  pointer-events: none;
+  z-index: 1;
+}
+
+:root[data-theme='dark'] .boot-keycap-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 0, 0, 0.72) 0%,
+    rgba(255, 255, 255, 0.12) 48%,
+    transparent 76%
+  );
+}
+
+.boot-keycap-body {
+  position: relative;
+  z-index: 2;
+  will-change: transform;
+}
+
 .boot-wordmark-row {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 2rem;
+  justify-content: center;
+  font-size: 1.85rem;
   font-weight: 600;
   letter-spacing: -0.03em;
   color: var(--ink-primary);
-}
-
-.boot-caret {
-  display: inline-block;
-  width: 2.5px;
-  height: 1.75rem;
-  background: var(--zone-index);
-  border-radius: 2px;
-}
-
-.boot-progress-track {
-  width: 200px;
-  height: 2px;
-  background: var(--bg-subtle);
-  border-radius: 99px;
-  overflow: hidden;
-}
-
-.boot-progress-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #4285f4, #ea4335, #fbbc04, #34a853);
-  border-radius: 99px;
 }
 
 .boot-caption {
   font-size: 0.82rem;
   color: var(--ink-muted);
   letter-spacing: 0.01em;
+  text-align: center;
 }
 
 /* Typing Stage (Pure Canvas, Zero Card/Border Noise) */

@@ -1,125 +1,189 @@
 import { motion } from 'framer-motion';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { playKeyClick } from '../engine/soundEngine';
 import { LogoMark } from './LogoMark';
 
 interface BootLoaderProps {
   onComplete: () => void;
 }
 
-const BRAND_LETTERS = ['K', 'e', 'y', 'l', 'i', 'f', 't'];
-const ORBS = [
-  { color: '#4285F4', startX: -48, startY: -36 },
-  { color: '#EA4335', startX: 48, startY: -36 },
-  { color: '#FBBC04', startX: -44, startY: 36 },
-  { color: '#34A853', startX: 44, startY: 36 },
-];
+type BootPhase = 'enter' | 'pressing' | 'released';
 
 export const BootLoader: React.FC<BootLoaderProps> = ({ onComplete }) => {
-  const [typedCount, setTypedCount] = useState(0);
+  const [phase, setPhase] = useState<BootPhase>('enter');
+  const [ringActive, setRingActive] = useState(false);
+
+  const phaseRef = useRef<BootPhase>('enter');
+  const timersRef = useRef<number[]>([]);
+  const completedRef = useRef(false);
+
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  }, []);
+
+  const schedule = useCallback((fn: () => void, delayMs: number) => {
+    const id = window.setTimeout(fn, delayMs);
+    timersRef.current.push(id);
+  }, []);
+
+  const completeOnce = useCallback(() => {
+    if (completedRef.current) return;
+    completedRef.current = true;
+    clearTimers();
+    onComplete();
+  }, [clearTimers, onComplete]);
+
+  const setBootPhase = useCallback((next: BootPhase) => {
+    phaseRef.current = next;
+    setPhase(next);
+  }, []);
+
+  const handlePressAction = useCallback(
+    (withSound: boolean) => {
+      if (completedRef.current) return;
+
+      // Second tap/press during actuation finishes immediately
+      if (phaseRef.current !== 'enter') {
+        completeOnce();
+        return;
+      }
+
+      clearTimers();
+      setBootPhase('pressing');
+      if (withSound) {
+        playKeyClick(true);
+      }
+
+      schedule(() => setRingActive(true), 80);
+      schedule(() => setBootPhase('released'), 180);
+      schedule(() => completeOnce(), 420);
+    },
+    [clearTimers, completeOnce, schedule, setBootPhase]
+  );
 
   useEffect(() => {
-    const stepTimers: number[] = [];
-    BRAND_LETTERS.forEach((_, idx) => {
-      const t = window.setTimeout(() => {
-        setTypedCount(idx + 1);
-      }, 260 + idx * 78);
-      stepTimers.push(t);
-    });
+    // Auto press-to-open sequence (~1.06s + 0.42s exit transition)
+    schedule(() => {
+      setBootPhase('pressing');
+    }, 460);
 
-    const doneTimer = window.setTimeout(() => {
-      onComplete();
-    }, 1680);
+    schedule(() => {
+      setRingActive(true);
+    }, 570);
 
-    const handleKeySkip = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+    schedule(() => {
+      setBootPhase('released');
+    }, 740);
+
+    schedule(() => {
+      completeOnce();
+    }, 1060);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === 'Escape' ||
+        e.key === 'Enter' ||
+        e.key === ' ' ||
+        e.key === 'k' ||
+        e.key === 'K' ||
+        e.key === 'л' ||
+        e.key === 'Л'
+      ) {
         e.preventDefault();
-        onComplete();
+        handlePressAction(true);
       }
     };
-    window.addEventListener('keydown', handleKeySkip);
 
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
-      stepTimers.forEach(clearTimeout);
-      clearTimeout(doneTimer);
-      window.removeEventListener('keydown', handleKeySkip);
+      clearTimers();
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onComplete]);
+  }, [clearTimers, completeOnce, handlePressAction, schedule, setBootPhase]);
+
+  const isPressed = phase === 'pressing';
+  const isReleased = phase === 'released';
 
   return (
     <motion.div
       className="boot-overlay"
-      onClick={onComplete}
+      onClick={() => handlePressAction(true)}
       initial={{ opacity: 1 }}
       exit={{
         opacity: 0,
-        scale: 1.025,
+        scale: 1.06,
         filter: 'blur(8px)',
-        transition: { duration: 0.48, ease: [0.22, 1, 0.36, 1] },
+        transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] },
       }}
       role="status"
       aria-label="Загрузка Keylift"
     >
       <div className="boot-stage">
-        <div className="boot-orb-orbit">
-          {ORBS.map((orb, idx) => (
-            <motion.span
-              key={orb.color}
-              style={{
-                position: 'absolute',
-                width: 9,
-                height: 9,
-                borderRadius: '50%',
-                backgroundColor: orb.color,
-              }}
-              initial={{ x: orb.startX, y: orb.startY, opacity: 0, scale: 0.4 }}
-              animate={{
-                x: [orb.startX, orb.startX * 0.25, 0],
-                y: [orb.startY, orb.startY * 0.25, 0],
-                opacity: [0, 1, 0],
-                scale: [0.4, 1.15, 0.4],
-              }}
-              transition={{
-                duration: 0.78,
-                delay: idx * 0.05,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-            />
-          ))}
+        <div className="boot-keycap-stage">
+          <motion.span
+            className="boot-actuation-ring"
+            initial={{ opacity: 0, scale: 0.72 }}
+            animate={
+              ringActive
+                ? { opacity: [0.38, 0.16, 0], scale: [0.8, 1.32, 1.56] }
+                : { opacity: 0, scale: 0.72 }
+            }
+            transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
+          />
+
+          <motion.span
+            className="boot-keycap-shadow"
+            initial={{ opacity: 0, scaleX: 0.9, scaleY: 0.9 }}
+            animate={
+              isPressed
+                ? { opacity: 0.62, scaleX: 0.74, scaleY: 0.65 }
+                : isReleased
+                  ? { opacity: 0.34, scaleX: 1.04, scaleY: 1 }
+                  : { opacity: 0.4, scaleX: 1, scaleY: 1 }
+            }
+            transition={{ duration: isPressed ? 0.16 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+          />
 
           <motion.div
-            initial={{ opacity: 0, scale: 0.72, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            className="boot-keycap-body"
+            initial={{ opacity: 0, y: -16, scale: 0.9 }}
+            animate={
+              isPressed
+                ? { opacity: 1, y: 14, scale: 0.955 }
+                : { opacity: 1, y: 0, scale: 1 }
+            }
+            transition={
+              isPressed
+                ? { duration: 0.18, ease: [0.38, 0, 0.2, 1] }
+                : isReleased
+                  ? { type: 'spring', stiffness: 520, damping: 24 }
+                  : { duration: 0.36, ease: [0.22, 1, 0.36, 1] }
+            }
           >
-            <LogoMark size={64} />
+            <LogoMark size={116} />
           </motion.div>
         </div>
 
-        <div className="boot-wordmark-row" aria-label="Keylift">
-          <span>{BRAND_LETTERS.slice(0, typedCount).join('')}</span>
-          <motion.span
-            className="boot-caret"
-            animate={{ opacity: [1, 0.15, 1] }}
-            transition={{ duration: 0.75, repeat: Infinity }}
-          />
-        </div>
-
-        <div className="boot-progress-track">
-          <motion.div
-            className="boot-progress-fill"
-            initial={{ width: '0%' }}
-            animate={{ width: '100%' }}
-            transition={{ duration: 1.48, ease: [0.22, 1, 0.36, 1] }}
-          />
-        </div>
+        <motion.div
+          className="boot-wordmark-row"
+          aria-label="Keylift"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <span>Keylift</span>
+        </motion.div>
 
         <motion.p
           className="boot-caption"
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.35 }}
+          transition={{ duration: 0.36, delay: 0.22 }}
         >
-          Система слепой печати · RU / EN
+          {phase === 'enter'
+            ? 'Нажмите на клавишу или K, чтобы открыть'
+            : 'Система слепой печати · RU / EN'}
         </motion.p>
       </div>
     </motion.div>
