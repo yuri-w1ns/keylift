@@ -50,3 +50,6 @@ create policy "Users delete own keylift state"
   on public.keylift_user_state
   for delete
   using (auth.uid() = user_id);
+
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.keylift_user_state to authenticated;
