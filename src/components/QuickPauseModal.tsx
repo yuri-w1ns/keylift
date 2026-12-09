@@ -1,40 +1,39 @@
 import { motion } from 'framer-motion';
-import { Check, Moon, Play, RotateCcw, Sun, Target, X } from 'lucide-react';
 import React from 'react';
-import { getCurriculum, useApp } from '../store/AppContext';
+import { useApp } from '../store/AppContext';
 import type { ErrorMode, SoundProfile } from '../types';
 
 interface QuickPauseModalProps {
+  liveWpm: number;
+  liveCpm: number;
+  liveAccuracy: number;
   onResume: () => void;
   onRestart: () => void;
 }
 
-const SOUND_PILLS: Array<{ id: SoundProfile; label: string }> = [
-  { id: 'thock', label: 'Thock' },
-  { id: 'laptop', label: 'Ноутбук' },
-  { id: 'clicky', label: 'Clicky' },
-  { id: 'off', label: 'Выкл' },
+const SOUND_SEGMENTS: Array<{ id: SoundProfile; label: string; title: string }> = [
+  { id: 'off', label: 'Выкл', title: 'Без звука клавиш' },
+  { id: 'laptop', label: 'Тихий', title: 'Тихий звук ноутбука' },
+  { id: 'thock', label: 'Thock', title: 'Глубокий звук механики (Thock)' },
+  { id: 'clicky', label: 'Clicky', title: 'Чёткий щелчок (Clicky)' },
 ];
 
-const ERROR_PILLS: Array<{ id: ErrorMode; label: string }> = [
-  { id: 'stop', label: 'Стоп' },
-  { id: 'flow', label: 'Поток + ⌫' },
+const ERROR_SEGMENTS: Array<{ id: ErrorMode; label: string; title: string }> = [
+  { id: 'stop', label: 'Стоп', title: 'Останавливает курсор до верного нажатия' },
+  { id: 'flow', label: 'Поток', title: 'Можно исправлять ошибки через Backspace' },
 ];
 
-export const QuickPauseModal: React.FC<QuickPauseModalProps> = ({ onResume, onRestart }) => {
-  const {
-    activeProfile,
-    activeLesson,
-    settings,
-    startLesson,
-    startAdaptivePractice,
-    setSoundProfile,
-    setErrorMode,
-    toggleTheme,
-  } = useApp();
+export const QuickPauseModal: React.FC<QuickPauseModalProps> = ({
+  liveWpm,
+  liveCpm,
+  liveAccuracy,
+  onResume,
+  onRestart,
+}) => {
+  const { settings, setSoundProfile, setErrorMode, setActiveView } = useApp();
 
-  const modules = getCurriculum(activeProfile.language);
-  const completedSet = new Set(activeProfile.completedLessonIds);
+  const speedLabel =
+    settings.speedUnit === 'wpm' ? `${liveWpm} WPM` : `${liveCpm} зн/м`;
 
   return (
     <motion.div
@@ -45,132 +44,131 @@ export const QuickPauseModal: React.FC<QuickPauseModalProps> = ({ onResume, onRe
       onClick={onResume}
     >
       <motion.div
-        className="modal-card modal-card--wide"
-        initial={{ opacity: 0, scale: 0.96, y: 10 }}
+        className="modal-card pause-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pause-modal-title"
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.97, y: 6 }}
-        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        exit={{ opacity: 0, scale: 0.97, y: 4 }}
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <div>
-              <h2 style={{ fontSize: '1.25rem' }}>Пауза и быстрый выбор уровня</h2>
-              <p style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', marginTop: 2 }}>
-                Esc — продолжить · Tab — начать строку заново · Ctrl+Shift+G — режим подсказок
-              </p>
-            </div>
-            <button type="button" className="icon-btn" onClick={onResume} aria-label="Закрыть паузу">
-              <X size={18} />
-            </button>
-          </div>
+        <div className="pause-card__header">
+          <h2 id="pause-modal-title" className="pause-card__title">
+            Пауза
+          </h2>
+          <span className="pause-card__stats tabular">
+            {speedLabel} · {liveAccuracy}%
+          </span>
+        </div>
 
-          {/* Quick Actions */}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn-primary" onClick={onResume}>
-              <Play size={14} />
-              <span>Продолжить</span>
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => {
-                onRestart();
-                onResume();
-              }}
-            >
-              <RotateCcw size={14} />
-              <span>Сначала (Tab)</span>
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => {
-                startAdaptivePractice();
-                onResume();
-              }}
-            >
-              <Target size={14} />
-              <span>Слабые места</span>
-            </button>
-            <button type="button" className="btn-secondary" onClick={toggleTheme}>
-              {settings.theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
-              <span>{settings.theme === 'light' ? 'Тёмная тема' : 'Светлая тема'}</span>
-            </button>
-          </div>
+        <div className="pause-actions">
+          <button
+            type="button"
+            id="pause-resume-btn"
+            className="pause-action-btn pause-action-btn--primary"
+            title="Продолжить (Esc или Enter)"
+            onClick={onResume}
+          >
+            <span>Продолжить</span>
+            <kbd className="pause-kbd pause-kbd--primary">Esc</kbd>
+          </button>
 
-          {/* Compact Sound & Error Preferences */}
-          <div className="pause-prefs-row">
-            <div className="pause-pref-group">
-              <span className="pause-pref-label">Звук:</span>
-              <div className="pause-pill-row" role="group" aria-label="Профиль звука">
-                {SOUND_PILLS.map((pill) => (
+          <button
+            type="button"
+            id="pause-restart-btn"
+            className="pause-action-btn pause-action-btn--secondary"
+            title="Начать строку сначала (Tab)"
+            onClick={() => {
+              onRestart();
+              onResume();
+            }}
+          >
+            <span>Начать заново</span>
+            <kbd className="pause-kbd">Tab</kbd>
+          </button>
+        </div>
+
+        <div className="pause-divider" />
+
+        <div className="pause-settings">
+          <div className="pause-setting-row">
+            <span className="pause-setting-label">Звук</span>
+            <div className="pause-seg" role="group" aria-label="Звук клавиш">
+              {SOUND_SEGMENTS.map((seg) => {
+                const active = settings.soundProfile === seg.id;
+                return (
                   <button
-                    key={pill.id}
+                    key={seg.id}
                     type="button"
-                    className={`pause-pill-btn ${
-                      settings.soundProfile === pill.id ? 'pause-pill-btn--active' : ''
-                    }`}
-                    onClick={() => setSoundProfile(pill.id)}
+                    id={`pause-sound-${seg.id}`}
+                    className={`pause-seg__btn ${active ? 'pause-seg__btn--active' : ''}`}
+                    aria-pressed={active}
+                    title={seg.title}
+                    onClick={() => setSoundProfile(seg.id)}
                   >
-                    {pill.label}
+                    {active && (
+                      <motion.span
+                        layoutId="pause-sound-thumb"
+                        className="pause-seg__thumb"
+                        transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                      />
+                    )}
+                    <span className="pause-seg__label">{seg.label}</span>
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
+          </div>
 
-            <div className="pause-pref-group">
-              <span className="pause-pref-label">Ошибки:</span>
-              <div className="pause-pill-row" role="group" aria-label="Реакция на ошибку">
-                {ERROR_PILLS.map((pill) => (
+          <div className="pause-setting-row">
+            <span className="pause-setting-label">Ошибки</span>
+            <div className="pause-seg pause-seg--compact" role="group" aria-label="Режим ошибок">
+              {ERROR_SEGMENTS.map((seg) => {
+                const active = settings.errorMode === seg.id;
+                return (
                   <button
-                    key={pill.id}
+                    key={seg.id}
                     type="button"
-                    className={`pause-pill-btn ${
-                      settings.errorMode === pill.id ? 'pause-pill-btn--active' : ''
-                    }`}
-                    onClick={() => setErrorMode(pill.id)}
+                    id={`pause-error-${seg.id}`}
+                    className={`pause-seg__btn ${active ? 'pause-seg__btn--active' : ''}`}
+                    aria-pressed={active}
+                    title={seg.title}
+                    onClick={() => setErrorMode(seg.id)}
                   >
-                    {pill.label}
+                    {active && (
+                      <motion.span
+                        layoutId="pause-error-thumb"
+                        className="pause-seg__thumb"
+                        transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                      />
+                    )}
+                    <span className="pause-seg__label">{seg.label}</span>
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
           </div>
+        </div>
 
-          {/* Scrollable 15-Module Picker */}
-          <div className="quick-modules-grid">
-            {modules.map((mod) => (
-              <div key={mod.id} className="quick-module-item">
-                <div style={{ fontSize: '0.78rem', fontWeight: 560, color: 'var(--ink-primary)' }}>
-                  {mod.index}. {mod.title}
-                </div>
-                <div style={{ display: 'flex', gap: 5, marginTop: 6 }}>
-                  {mod.lessons.map((lesson, idx) => {
-                    const isCurrent = lesson.id === activeLesson.id;
-                    const isDone = completedSet.has(lesson.id);
-                    return (
-                      <button
-                        key={lesson.id}
-                        type="button"
-                        className={`quick-step-pill ${isCurrent ? 'quick-step-pill--active' : ''} ${
-                          isDone ? 'quick-step-pill--done' : ''
-                        }`}
-                        onClick={() => {
-                          startLesson(lesson);
-                          onResume();
-                        }}
-                        title={lesson.title}
-                      >
-                        {isDone && <Check size={11} />}
-                        <span>{idx + 1}. {lesson.stepLabel}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
+        <div className="pause-divider" />
+
+        <div className="pause-footer">
+          <button
+            type="button"
+            id="pause-levels-link"
+            className="pause-footer-link"
+            onClick={() => {
+              onResume();
+              setActiveView('levels');
+            }}
+          >
+            <span>Сменить уровень</span>
+            <span className="pause-footer-link__arrow" aria-hidden="true">
+              →
+            </span>
+          </button>
         </div>
       </motion.div>
     </motion.div>

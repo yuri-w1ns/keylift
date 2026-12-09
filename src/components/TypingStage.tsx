@@ -19,8 +19,10 @@ import {
   calculateAccuracy,
   calculateCpm,
   calculateWpm,
+  IDLE_GAP_MS,
   isCourseStep,
   MIN_PASS_ACCURACY,
+  RESUME_KEYSTROKE_MS,
 } from '../engine/typingMetrics';
 import { useApp } from '../store/AppContext';
 import type { GuideLevel, KeystrokeEvent, Lesson, SessionAnalysis } from '../types';
@@ -85,15 +87,37 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   const [completedAnalysis, setCompletedAnalysis] = useState<SessionAnalysis | null>(null);
   const [pauseOpen, setPauseOpen] = useState(false);
   const [guideToast, setGuideToast] = useState<string | null>(null);
+  const [isIdleFrozen, setIsIdleFrozen] = useState(false);
   const [caretPos, setCaretPos] = useState({ x: 0, y: 4, h: 32 });
   const [lineOffsetY, setLineOffsetY] = useState(0);
 
-  const startTimeRef = useRef<number | null>(null);
-  const lastEventTimeRef = useRef<number | null>(null);
+  const activeMsRef = useRef<number>(0);
+  const lastKeystrokeAtRef = useRef<number | null>(null);
+  const pausedOrAwayRef = useRef<boolean>(false);
   const eventsRef = useRef<KeystrokeEvent[]>([]);
   const currentCharRef = useRef<HTMLSpanElement | null>(null);
   const flowRef = useRef<HTMLDivElement | null>(null);
   const lastMouseRef = useRef<{ x: number; y: number } | null>(null);
+
+  const advanceActiveClock = useCallback((now: number): { activeTimestampMs: number; rawDeltaMs: number } => {
+    if (lastKeystrokeAtRef.current === null) {
+      lastKeystrokeAtRef.current = now;
+      pausedOrAwayRef.current = false;
+      activeMsRef.current = 0;
+      return { activeTimestampMs: 0, rawDeltaMs: 0 };
+    }
+
+    const wallDelta = Math.max(0, now - lastKeystrokeAtRef.current);
+    const wasIdleOrAway = pausedOrAwayRef.current || wallDelta > IDLE_GAP_MS;
+    activeMsRef.current += wasIdleOrAway ? RESUME_KEYSTROKE_MS : wallDelta;
+    lastKeystrokeAtRef.current = now;
+    pausedOrAwayRef.current = false;
+
+    return {
+      activeTimestampMs: activeMsRef.current,
+      rawDeltaMs: wasIdleOrAway ? Math.max(wallDelta, IDLE_GAP_MS + 1) : wallDelta,
+    };
+  }, []);
 
   const resetSession = useCallback(() => {
     setCursorIndex(0);
@@ -107,10 +131,12 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     setNowMs(0);
     setTotalAttempts(0);
     setTotalErrors(0);
+    setIsIdleFrozen(false);
     setLineOffsetY(0);
     setIsZenMode(false);
-    startTimeRef.current = null;
-    lastEventTimeRef.current = null;
+    activeMsRef.current = 0;
+    lastKeystrokeAtRef.current = null;
+    pausedOrAwayRef.current = false;
     eventsRef.current = [];
   }, [setIsZenMode]);
 
@@ -121,16 +147,51 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     };
   }, [setIsZenMode]);
 
-  // Smooth live timer
+  // Mark paused state when pause modal opens & auto-freeze on tab switch / blur
   useEffect(() => {
-    if (startTimeRef.current === null || completedAnalysis !== null || pauseOpen) return;
+    if (pauseOpen && lastKeystrokeAtRef.current !== null) {
+      pausedOrAwayRef.current = true;
+    }
+
+    const freezeFromAway = () => {
+      if (lastKeystrokeAtRef.current === null || completedAnalysis !== null) return;
+      pausedOrAwayRef.current = true;
+      setNowMs(activeMsRef.current);
+      setIsIdleFrozen(true);
+      setIsZenMode(false);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        freezeFromAway();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', freezeFromAway);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', freezeFromAway);
+    };
+  }, [pauseOpen, completedAnalysis, setIsZenMode]);
+
+  // Live active-time ticker: automatically freezes when idle > 3s
+  useEffect(() => {
+    if (totalAttempts === 0 || completedAnalysis !== null || pauseOpen) return;
     const id = window.setInterval(() => {
-      if (startTimeRef.current !== null) {
-        setNowMs(performance.now() - startTimeRef.current);
+      if (lastKeystrokeAtRef.current === null) return;
+      const sinceLast = performance.now() - lastKeystrokeAtRef.current;
+      if (pausedOrAwayRef.current || sinceLast > IDLE_GAP_MS) {
+        setNowMs(activeMsRef.current);
+        setIsIdleFrozen(true);
+        setIsZenMode(false);
+      } else {
+        setNowMs(activeMsRef.current + sinceLast);
+        setIsIdleFrozen(false);
       }
     }, 180);
     return () => clearInterval(id);
-  }, [cursorIndex, completedAnalysis, pauseOpen]);
+  }, [totalAttempts, completedAnalysis, pauseOpen, setIsZenMode]);
 
   // Wake from Auto-Zen when user intentionally moves mouse (>= 8px)
   useEffect(() => {
@@ -188,10 +249,14 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     if (effectivelyDisabled) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Esc toggles pause/level modal cleanly (even while paused)
+      // Esc toggles pause modal cleanly (even while paused)
       if (e.key === 'Escape' && !isDiagnosticMode) {
         e.preventDefault();
         setIsZenMode(false);
+        if (!pauseOpen && lastKeystrokeAtRef.current !== null) {
+          pausedOrAwayRef.current = true;
+          setNowMs(activeMsRef.current);
+        }
         setPauseOpen((v) => !v);
         return;
       }
@@ -200,6 +265,9 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         if (e.key === 'Tab') {
           e.preventDefault();
           resetSession();
+          setPauseOpen(false);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
           setPauseOpen(false);
         }
         return;
@@ -261,6 +329,16 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       if (e.key === 'Backspace') {
         e.preventDefault();
         if (settings.errorMode === 'flow' && cursorIndex > 0) {
+          if (lastKeystrokeAtRef.current !== null && !pausedOrAwayRef.current) {
+            const now = performance.now();
+            const wallDelta = now - lastKeystrokeAtRef.current;
+            if (wallDelta <= IDLE_GAP_MS) {
+              activeMsRef.current += Math.max(0, wallDelta);
+              lastKeystrokeAtRef.current = now;
+              setNowMs(activeMsRef.current);
+              setIsIdleFrozen(false);
+            }
+          }
           const prevIdx = cursorIndex - 1;
           setCursorIndex(prevIdx);
           setUnresolvedErrors((prev) => {
@@ -298,14 +376,8 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         setIsZenMode(true);
       }
 
-      const now = performance.now();
-      if (startTimeRef.current === null) {
-        startTimeRef.current = now;
-      }
-      const timestampMs = now - startTimeRef.current;
-      const deltaMs =
-        lastEventTimeRef.current !== null ? now - lastEventTimeRef.current : 0;
-      lastEventTimeRef.current = now;
+      const { activeTimestampMs, rawDeltaMs } = advanceActiveClock(performance.now());
+      setIsIdleFrozen(false);
 
       const isCorrect = actualChar === expectedChar;
       setTotalAttempts((n) => n + 1);
@@ -316,8 +388,8 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         actual: actualChar,
         code: e.code,
         correct: isCorrect,
-        timestampMs,
-        deltaMs,
+        timestampMs: activeTimestampMs,
+        deltaMs: rawDeltaMs,
       });
 
       if (isCorrect) {
@@ -334,7 +406,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         const nextIdx = cursorIndex + 1;
         setCursorIndex(nextIdx);
         if (nextIdx >= lesson.text.length) {
-          finishRun(timestampMs);
+          finishRun(activeTimestampMs);
         }
       } else {
         setTotalErrors((n) => n + 1);
@@ -360,7 +432,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
           const nextIdx = cursorIndex + 1;
           setCursorIndex(nextIdx);
           if (nextIdx >= lesson.text.length) {
-            finishRun(timestampMs);
+            finishRun(activeTimestampMs);
           }
         }
       }
@@ -384,6 +456,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       window.removeEventListener('keyup', handleKeyUp);
     };
   }, [
+    advanceActiveClock,
     cursorIndex,
     cycleGuideLevel,
     effectivelyDisabled,
@@ -449,6 +522,15 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         <span className="stage-lesson-title">{lesson.title}</span>
 
         <div className="stage-telemetry">
+          {isIdleFrozen && !pauseOpen && totalAttempts > 0 && (
+            <span
+              id="idle-freeze-pill"
+              className="idle-freeze-pill"
+              title="Таймер остановлен: паузы > 3 сек и уход со вкладки не засчитываются в время печати"
+            >
+              пауза
+            </span>
+          )}
           <button
             type="button"
             id="speed-metric-btn"
@@ -664,10 +746,13 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         </div>
       )}
 
-      {/* Esc Quick Pause & Level Switcher Modal */}
+      {/* Esc Compact Pause Modal */}
       <AnimatePresence>
         {pauseOpen && !isDiagnosticMode && (
           <QuickPauseModal
+            liveWpm={liveWpm}
+            liveCpm={liveCpm}
+            liveAccuracy={liveAccuracy}
             onResume={() => setPauseOpen(false)}
             onRestart={resetSession}
           />

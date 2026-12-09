@@ -581,7 +581,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <span className="stat-tile__sub">рекорд: {filteredMetrics.bestWpm} WPM</span>
         </div>
 
-        <div className="stat-tile">
+        <div
+          className="stat-tile"
+          title="Учитывается только чистое время набора — простой на сайте, уход со вкладки и паузы > 3 сек не засчитываются"
+        >
           <span className="stat-tile__label">Время печати</span>
           <span className="stat-tile__value">
             {formatTimeConsistent(filteredMetrics.totalTimeMs)}

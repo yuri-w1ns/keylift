@@ -14,8 +14,21 @@ import type {
 } from '../types';
 
 export const MAX_VALID_KEYSTROKE_MS = 1500;
+export const IDLE_GAP_MS = 3000;
+export const RESUME_KEYSTROKE_MS = 250;
 export const MIN_SAMPLES_FOR_WEAK_RANKING = 8;
 export const MIN_PASS_ACCURACY = 94;
+
+export function computeActiveTypingMs(events: KeystrokeEvent[]): number {
+  if (events.length < 2) return 0;
+  let total = 0;
+  for (let i = 1; i < events.length; i++) {
+    const delta = events[i].deltaMs;
+    if (delta <= 0) continue;
+    total += delta <= IDLE_GAP_MS ? delta : RESUME_KEYSTROKE_MS;
+  }
+  return Math.round(total);
+}
 
 export function isCourseStep(stepKind: LessonStepKind): boolean {
   return stepKind === 'drill' || stepKind === 'combos' || stepKind === 'practice';
@@ -192,7 +205,13 @@ export function analyzeSession(
   const errors = events.filter((e) => !e.correct).length;
   const correctEvents = events.filter((e) => e.correct);
   const correctChars = Math.max(correctEvents.length, targetText.length);
-  const effectiveMs = Math.max(elapsedMs, events[events.length - 1]?.timestampMs ?? 1000);
+  const activeFromEvents = computeActiveTypingMs(events);
+  const effectiveMs =
+    activeFromEvents > 0
+      ? elapsedMs > 0
+        ? Math.min(elapsedMs, activeFromEvents)
+        : activeFromEvents
+      : Math.max(elapsedMs, 1000);
 
   const keyStats: Record<string, KeyAggregate> = {};
   const bigramStats: Record<string, BigramAggregate> = {};

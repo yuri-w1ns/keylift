@@ -18,13 +18,16 @@ import {
   calculateCpm,
   calculateRhythmConsistency,
   calculateWpm,
+  computeActiveTypingMs,
   computeHandFingerBalance,
   evaluateDiagnostic,
   getAvgLatencyMs,
   getRankedWeakBigrams,
   getRankedWeakKeys,
+  IDLE_GAP_MS,
   isCourseStep,
   MIN_PASS_ACCURACY,
+  RESUME_KEYSTROKE_MS,
 } from '../typingMetrics';
 
 describe('typingMetrics core math', () => {
@@ -294,3 +297,52 @@ describe('mastery gate & session coach tips', () => {
     expect(cleanTip).toContain('98%');
   });
 });
+
+describe('smart active typing time (idle & AFK exclusion)', () => {
+  it('sums active typing intervals <= IDLE_GAP_MS accurately including beginner hesitations', () => {
+    expect(IDLE_GAP_MS).toBe(3000);
+    expect(RESUME_KEYSTROKE_MS).toBe(250);
+
+    const events: KeystrokeEvent[] = [
+      { index: 0, expected: 'а', actual: 'а', code: 'KeyF', correct: true, timestampMs: 0, deltaMs: 0 },
+      { index: 1, expected: 'о', actual: 'о', code: 'KeyJ', correct: true, timestampMs: 2200, deltaMs: 2200 },
+      { index: 2, expected: 'в', actual: 'в', code: 'KeyD', correct: true, timestampMs: 2500, deltaMs: 300 },
+      { index: 3, expected: 'л', actual: 'л', code: 'KeyK', correct: true, timestampMs: 2800, deltaMs: 300 },
+    ];
+    expect(computeActiveTypingMs(events)).toBe(2800);
+  });
+
+  it('excludes a 90s AFK idle gap from elapsedMs and calculates realistic WPM', () => {
+    // 15 chars typed cleanly at 200ms/char (~60 WPM), with one 90,000ms AFK pause in the middle
+    const text = 'ааааа ооооо ааа';
+    const events: KeystrokeEvent[] = [];
+    let activeMs = 0;
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      const deltaMs = i === 0 ? 0 : i === 6 ? 90000 : 200;
+      if (i > 0) {
+        activeMs += deltaMs <= IDLE_GAP_MS ? deltaMs : RESUME_KEYSTROKE_MS;
+      }
+      events.push({
+        index: i,
+        expected: ch,
+        actual: ch,
+        code: ch === ' ' ? 'Space' : 'KeyF',
+        correct: true,
+        timestampMs: activeMs,
+        deltaMs,
+      });
+    }
+
+    // Active time should be 13 * 200ms + 250ms = 2850ms (~3s), NOT ~92.6s
+    expect(computeActiveTypingMs(events)).toBe(2850);
+
+    const rawWallClockMs = 92600;
+    const analysis = analyzeSession(events, text, rawWallClockMs);
+    expect(analysis.elapsedMs).toBe(2850);
+    // 15 chars in 2.85s -> ~63 WPM (never dragged down to ~2 WPM by AFK idle time)
+    expect(analysis.wpm).toBeGreaterThanOrEqual(55);
+  });
+});
+
