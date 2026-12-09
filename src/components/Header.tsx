@@ -17,6 +17,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../store/AppContext';
 import type { AppView, SoundProfile } from '../types';
 import { LogoMark } from './LogoMark';
+import { UserAvatar } from './UserAvatar';
 
 interface HeaderProps {
   onOpenNewProfile: () => void;
@@ -123,12 +124,28 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) 
               onClick={() => setDropdownOpen((v) => !v)}
               aria-expanded={dropdownOpen}
               aria-haspopup="menu"
-              title={`Профиль: ${activeProfile.name}`}
+              title={
+                cloudUser
+                  ? `${cloudUser.fullName ?? cloudUser.email}${
+                      cloudUser.fullName && cloudUser.email ? ` (${cloudUser.email})` : ''
+                    }`
+                  : `Профиль: ${activeProfile.name}`
+              }
             >
-              <span
-                className="profile-chip__dot"
-                style={{ backgroundColor: activeProfile.accentColor }}
-              />
+              {cloudUser ? (
+                <UserAvatar
+                  size={20}
+                  avatarUrl={cloudUser.avatarUrl}
+                  name={cloudUser.fullName ?? activeProfile.name}
+                  email={cloudUser.email}
+                  accentColor={activeProfile.accentColor}
+                />
+              ) : (
+                <span
+                  className="profile-chip__dot"
+                  style={{ backgroundColor: activeProfile.accentColor }}
+                />
+              )}
               <span className="profile-trigger__lang">
                 {activeProfile.language.toUpperCase()}
               </span>
@@ -145,6 +162,51 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) 
                   exit={{ opacity: 0, y: 4, scale: 0.97 }}
                   transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                 >
+                  {cloudUser && (
+                    <>
+                      <button
+                        type="button"
+                        id="header-auth-btn"
+                        role="menuitem"
+                        className="profile-dropdown__account"
+                        onClick={() => {
+                          setDropdownOpen(false);
+                          onOpenAuth();
+                        }}
+                      >
+                        <UserAvatar
+                          size={32}
+                          avatarUrl={cloudUser.avatarUrl}
+                          name={cloudUser.fullName ?? activeProfile.name}
+                          email={cloudUser.email}
+                          accentColor={activeProfile.accentColor}
+                        />
+                        <span className="profile-dropdown__account-meta">
+                          <span className="profile-dropdown__account-name">
+                            {cloudUser.fullName || 'Аккаунт Keylift'}
+                          </span>
+                          {cloudUser.email && (
+                            <span className="profile-dropdown__account-email">
+                              {cloudUser.email}
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className={`cloud-status-dot ${
+                            cloudSyncStatus === 'synced'
+                              ? 'cloud-status-dot--synced'
+                              : cloudSyncStatus === 'syncing'
+                                ? 'cloud-status-dot--syncing'
+                                : cloudSyncStatus === 'error'
+                                  ? 'cloud-status-dot--error'
+                                  : ''
+                          }`}
+                        />
+                      </button>
+                      <div className="profile-dropdown__divider" />
+                    </>
+                  )}
+
                   <div className="profile-dropdown__section">Раскладка</div>
 
                   <button
@@ -214,36 +276,23 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) 
 
                   <div className="profile-dropdown__divider" />
 
-                  <button
-                    type="button"
-                    id="header-auth-btn"
-                    role="menuitem"
-                    className="profile-dropdown__item"
-                    onClick={() => {
-                      setDropdownOpen(false);
-                      onOpenAuth();
-                    }}
-                  >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--ink-primary)', minWidth: 0 }}>
-                      <Cloud size={14} style={{ flexShrink: 0 }} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {cloudUser ? cloudUser.email : 'Войти / Облако'}
+                  {!cloudUser && (
+                    <button
+                      type="button"
+                      id="header-auth-btn"
+                      role="menuitem"
+                      className="profile-dropdown__item"
+                      onClick={() => {
+                        setDropdownOpen(false);
+                        onOpenAuth();
+                      }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--ink-primary)' }}>
+                        <Cloud size={14} style={{ flexShrink: 0 }} />
+                        <span>Войти / Облако</span>
                       </span>
-                    </span>
-                    {cloudUser && (
-                      <span
-                        className={`cloud-status-dot ${
-                          cloudSyncStatus === 'synced'
-                            ? 'cloud-status-dot--synced'
-                            : cloudSyncStatus === 'syncing'
-                              ? 'cloud-status-dot--syncing'
-                              : cloudSyncStatus === 'error'
-                                ? 'cloud-status-dot--error'
-                                : ''
-                        }`}
-                      />
-                    )}
-                  </button>
+                    </button>
+                  )}
 
                   <button
                     type="button"

@@ -24,6 +24,7 @@ const ViewShell: React.FC = () => {
     updateProfile,
     deleteProfile,
     clearActiveProfileHistory,
+    cloudUser,
   } = useApp();
 
   const [profileModal, setProfileModal] = useState<'create' | 'edit' | null>(null);
@@ -116,6 +117,7 @@ const ViewShell: React.FC = () => {
             mode="edit"
             initialProfile={activeProfile}
             canDelete={profiles.length > 1}
+            isCloudSignedIn={Boolean(cloudUser)}
             onSave={(input) => updateProfile(activeProfile.id, input)}
             onDelete={() => deleteProfile(activeProfile.id)}
             onResetHistory={clearActiveProfileHistory}

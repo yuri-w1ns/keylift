@@ -1,6 +1,13 @@
+import type { User } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
+import { generateGoogleNoncePair } from '../../lib/googleIdentity';
 import type { PersistedState, Profile } from '../../types';
-import { mergePersistedStates, mergeProfiles } from '../cloudSync';
+import {
+  extractCloudUser,
+  mergePersistedStates,
+  mergeProfiles,
+  resetProfileProgress,
+} from '../cloudSync';
 
 function makeBaseProfile(overrides: Partial<Profile> = {}): Profile {
   return {
@@ -219,3 +226,184 @@ describe('cloudSync idempotent merge engine', () => {
     expect(merged.settings.onboardingCompleted).toBe(true);
   });
 });
+
+describe('extractCloudUser identity & avatar parsing', () => {
+  const baseUser = {
+    id: 'user-1',
+    aud: 'authenticated',
+    role: 'authenticated',
+    email: 'yuriywins@gmail.com',
+    app_metadata: {},
+    user_metadata: {},
+    created_at: '2026-12-08T10:00:00.000Z',
+  } as unknown as User;
+
+  it('extracts full name, picture avatar, emailVerified, and provider for Google users', () => {
+    const mapped = extractCloudUser({
+      ...baseUser,
+      app_metadata: { provider: 'google' },
+      user_metadata: {
+        full_name: 'Юрий Винс',
+        picture: 'https://lh3.googleusercontent.com/a/avatar-123',
+        email_verified: true,
+      },
+    });
+
+    expect(mapped).toEqual({
+      id: 'user-1',
+      email: 'yuriywins@gmail.com',
+      emailVerified: true,
+      provider: 'google',
+      fullName: 'Юрий Винс',
+      avatarUrl: 'https://lh3.googleusercontent.com/a/avatar-123',
+    });
+  });
+
+  it('falls back to user_name and avatar_url for GitHub users and rejects unsafe avatar URLs', () => {
+    const githubUser = extractCloudUser({
+      ...baseUser,
+      app_metadata: { provider: 'github' },
+      email_confirmed_at: '2026-12-08T10:05:00.000Z',
+      user_metadata: {
+        user_name: 'yuri-w1ns',
+        avatar_url: 'https://avatars.githubusercontent.com/u/123',
+      },
+    });
+
+    expect(githubUser.fullName).toBe('yuri-w1ns');
+    expect(githubUser.avatarUrl).toBe('https://avatars.githubusercontent.com/u/123');
+    expect(githubUser.emailVerified).toBe(true);
+
+    const unsafeUser = extractCloudUser({
+      ...baseUser,
+      user_metadata: {
+        avatar_url: 'javascript:alert(1)',
+      },
+    });
+    expect(unsafeUser.avatarUrl).toBeUndefined();
+    expect(unsafeUser.fullName).toBeUndefined();
+  });
+});
+
+describe('resetProfileProgress & Google GIS nonce', () => {
+  it('resets all typing stats and levels while keeping profile identity intact', () => {
+    const populated = makeBaseProfile({
+      id: 'profile-yuri',
+      name: 'Юра',
+      language: 'en',
+      level: 'advanced',
+      levelByLang: { ru: 'advanced', en: 'advanced' },
+      accentColor: '#34A853',
+      dailyGoalMinutes: 25,
+      totalTimeMs: 240000,
+      totalChars: 980,
+      totalErrors: 19,
+      bestWpm: 68,
+      avgWpm: 56,
+      completedLessonIds: ['ru-m1-drill', 'en-m2-combos'],
+      lessonBestWpm: { 'ru-m1-drill': 60 },
+      keyMetrics: { a: { hits: 50, errors: 1, totalTimeMs: 4000 } },
+      bigramMetrics: { ab: { hits: 20, errors: 0, totalTimeMs: 2000 } },
+      keyMetricsByLang: { ru: {}, en: { a: { hits: 50, errors: 1, totalTimeMs: 4000 } } },
+      bigramMetricsByLang: { ru: {}, en: { ab: { hits: 20, errors: 0, totalTimeMs: 2000 } } },
+      sessionLogs: [
+        {
+          id: 's1',
+          timestamp: '2026-12-08T08:00:00.000Z',
+          language: 'en',
+          lessonId: 'en-m2-combos',
+          lessonTitle: 'Test',
+          stepKind: 'combos',
+          durationMs: 60000,
+          charsTyped: 200,
+          errors: 4,
+          wpm: 56,
+          cpm: 280,
+          accuracy: 98,
+          rhythmScore: 88,
+        },
+      ],
+      dailyActivity: {
+        '2026-12-08': {
+          date: '2026-12-08',
+          chars: 200,
+          errors: 4,
+          durationMs: 60000,
+          sessions: 1,
+          bestWpm: 56,
+        },
+      },
+      lastDiagnostic: {
+        id: 'diag-1',
+        createdAt: '2026-12-08T07:00:00.000Z',
+        language: 'en',
+        assignedLevel: 'advanced',
+        recommendedModuleIndex: 14,
+        recommendedLessonId: 'en-m14-drill',
+        summaryRu: 'Отлично',
+        analysis: {
+          wpm: 68,
+          cpm: 340,
+          accuracy: 98,
+          rhythmScore: 90,
+          elapsedMs: 30000,
+          totalChars: 170,
+          correctChars: 167,
+          errors: 3,
+          keyStats: {},
+          bigramStats: {},
+          slowWords: [],
+          weakKeys: [],
+          weakBigrams: [],
+          wpmTimeline: [65, 68],
+        },
+      },
+    });
+
+    const reset = resetProfileProgress(populated);
+    expect(reset.id).toBe('profile-yuri');
+    expect(reset.name).toBe('Юра');
+    expect(reset.language).toBe('en');
+    expect(reset.accentColor).toBe('#34A853');
+    expect(reset.dailyGoalMinutes).toBe(25);
+    expect(reset.createdAt).toBe(populated.createdAt);
+
+    expect(reset.level).toBe('zero');
+    expect(reset.levelByLang).toEqual({ ru: 'zero', en: 'zero' });
+    expect(reset.totalTimeMs).toBe(0);
+    expect(reset.totalChars).toBe(0);
+    expect(reset.totalErrors).toBe(0);
+    expect(reset.bestWpm).toBe(0);
+    expect(reset.avgWpm).toBe(0);
+    expect(reset.completedLessonIds).toEqual([]);
+    expect(reset.lessonBestWpm).toEqual({});
+    expect(reset.keyMetrics).toEqual({});
+    expect(reset.bigramMetrics).toEqual({});
+    expect(reset.keyMetricsByLang).toEqual({ ru: {}, en: {} });
+    expect(reset.bigramMetricsByLang).toEqual({ ru: {}, en: {} });
+    expect(reset.diagnosticByLang).toEqual({});
+    expect(reset.sessionLogs).toEqual([]);
+    expect(reset.dailyActivity).toEqual({});
+    expect('lastDiagnostic' in reset).toBe(false);
+  });
+
+  it('generates distinct 64-char hex nonces whose SHA-256 hex digest matches hashedNonce', async () => {
+    const first = await generateGoogleNoncePair();
+    const second = await generateGoogleNoncePair();
+
+    expect(first.rawNonce).toMatch(/^[0-9a-f]{64}$/);
+    expect(first.hashedNonce).toMatch(/^[0-9a-f]{64}$/);
+    expect(first.rawNonce).not.toBe(second.rawNonce);
+    expect(first.hashedNonce).not.toBe(first.rawNonce);
+
+    const digestBuf = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(first.rawNonce)
+    );
+    const expectedSha256 = Array.from(new Uint8Array(digestBuf), (b) =>
+      b.toString(16).padStart(2, '0')
+    ).join('');
+    expect(first.hashedNonce).toBe(expectedSha256);
+  });
+});
+

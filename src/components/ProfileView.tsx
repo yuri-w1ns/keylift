@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
   Plus,
   RotateCcw,
+  ShieldCheck,
   Upload,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -18,6 +19,15 @@ import {
   useApp,
 } from '../store/AppContext';
 import type { DailyActivity, Language, SessionLog, SkillLevel } from '../types';
+import { UserAvatar } from './UserAvatar';
+
+function formatProviderLabel(provider?: string): string | null {
+  if (!provider) return null;
+  if (provider === 'google') return 'Google';
+  if (provider === 'github') return 'GitHub';
+  if (provider === 'email') return 'Email';
+  return provider;
+}
 
 interface ProfileViewProps {
   onOpenNewProfile: () => void;
@@ -266,12 +276,58 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* 1. Single-Row Profile Header */}
       <div className="profile-header">
         <div className="profile-identity">
-          <span
-            className="profile-identity__dot"
-            style={{ backgroundColor: activeProfile.accentColor }}
-          />
+          {cloudUser ? (
+            <button
+              type="button"
+              className="profile-identity__avatar-btn"
+              onClick={onOpenAuth}
+              title="Аккаунт и облачная синхронизация"
+              aria-label="Открыть настройки аккаунта"
+            >
+              <UserAvatar
+                size={48}
+                avatarUrl={cloudUser.avatarUrl}
+                name={cloudUser.fullName ?? activeProfile.name}
+                email={cloudUser.email}
+                accentColor={activeProfile.accentColor}
+              />
+            </button>
+          ) : (
+            <span
+              className="profile-identity__dot"
+              style={{ backgroundColor: activeProfile.accentColor }}
+            />
+          )}
           <div>
-            <h1 style={{ fontSize: '1.55rem' }}>{activeProfile.name}</h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <h1 style={{ fontSize: '1.5rem' }}>
+                {cloudUser?.fullName || activeProfile.name}
+              </h1>
+              {cloudUser?.fullName &&
+                activeProfile.name !== 'Мой профиль' &&
+                activeProfile.name !== cloudUser.fullName && (
+                  <span className="step-badge" style={{ height: 22, fontSize: '0.7rem' }}>
+                    {activeProfile.name}
+                  </span>
+                )}
+            </div>
+            {cloudUser?.email && (
+              <div className="profile-identity__email">
+                <span>{cloudUser.email}</span>
+                {cloudUser.emailVerified && (
+                  <ShieldCheck
+                    size={13}
+                    style={{ color: 'var(--status-success)', flexShrink: 0 }}
+                    aria-label="Почта подтверждена"
+                  />
+                )}
+                {formatProviderLabel(cloudUser.provider) && (
+                  <span className="profile-identity__provider">
+                    {formatProviderLabel(cloudUser.provider)}
+                  </span>
+                )}
+              </div>
+            )}
             <p className="profile-identity__sub tabular">
               <span>{LEVEL_NAMES[activeProfile.level]}</span>
               <span>·</span>

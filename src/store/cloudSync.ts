@@ -1,3 +1,4 @@
+import type { User } from '@supabase/supabase-js';
 import { isCloudConfigured, supabase } from '../lib/supabaseClient';
 import type {
   BigramAggregate,
@@ -18,6 +19,80 @@ export interface CloudUser {
   email: string;
   emailVerified: boolean;
   provider?: string;
+  fullName?: string;
+  avatarUrl?: string;
+}
+
+function pickNonEmptyString(meta: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const val = meta[key];
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (trimmed.length > 0) return trimmed;
+    }
+  }
+  return undefined;
+}
+
+function pickSafeAvatarUrl(meta: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const val = meta[key];
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+        return trimmed;
+      }
+    }
+  }
+  return undefined;
+}
+
+export function extractCloudUser(user: User): CloudUser {
+  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+  const fullName = pickNonEmptyString(meta, [
+    'full_name',
+    'name',
+    'user_name',
+    'preferred_username',
+  ]);
+  const avatarUrl = pickSafeAvatarUrl(meta, ['avatar_url', 'picture']);
+
+  return {
+    id: user.id,
+    email: user.email ?? '',
+    emailVerified: Boolean(user.email_confirmed_at || meta.email_verified === true),
+    provider:
+      typeof user.app_metadata?.provider === 'string' ? user.app_metadata.provider : undefined,
+    ...(fullName ? { fullName } : {}),
+    ...(avatarUrl ? { avatarUrl } : {}),
+  };
+}
+
+export function resetProfileProgress(profile: Profile): Profile {
+  return {
+    id: profile.id,
+    name: profile.name,
+    language: profile.language,
+    level: 'zero',
+    accentColor: profile.accentColor,
+    dailyGoalMinutes: profile.dailyGoalMinutes,
+    createdAt: profile.createdAt,
+    totalTimeMs: 0,
+    totalChars: 0,
+    totalErrors: 0,
+    bestWpm: 0,
+    avgWpm: 0,
+    completedLessonIds: [],
+    lessonBestWpm: {},
+    keyMetrics: {},
+    bigramMetrics: {},
+    keyMetricsByLang: { ru: {}, en: {} },
+    bigramMetricsByLang: { ru: {}, en: {} },
+    levelByLang: { ru: 'zero', en: 'zero' },
+    diagnosticByLang: {},
+    sessionLogs: [],
+    dailyActivity: {},
+  };
 }
 
 function isUntouchedStarter(profile: Profile): boolean {

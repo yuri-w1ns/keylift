@@ -1,17 +1,24 @@
 import { motion } from 'framer-motion';
 import {
   CheckCircle2,
-  Cloud,
   CloudOff,
   LogOut,
   Mail,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   X,
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  generateGoogleNoncePair,
+  isGoogleIdentityAvailable,
+  loadGoogleIdentityScript,
+} from '../lib/googleIdentity';
+import { googleClientId } from '../lib/supabaseClient';
 import { useApp } from '../store/AppContext';
 import { LogoMark } from './LogoMark';
+import { UserAvatar } from './UserAvatar';
 
 interface AuthModalProps {
   onClose: () => void;
@@ -29,8 +36,18 @@ function formatSyncTime(iso: string | null): string {
   }
 }
 
+function formatProviderLabel(provider?: string): string | null {
+  if (!provider) return null;
+  if (provider === 'google') return 'Google';
+  if (provider === 'github') return 'GitHub';
+  if (provider === 'email') return 'Email';
+  return provider;
+}
+
 export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
   const {
+    activeProfile,
+    settings,
     cloudConfigured,
     cloudUser,
     cloudSyncStatus,
@@ -39,8 +56,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
     sendEmailOtp,
     verifyEmailOtp,
     signInWithOAuth,
+    signInWithGoogleIdToken,
     signOutCloud,
     syncCloudNow,
+    clearActiveProfileHistory,
   } = useApp();
 
   const [step, setStep] = useState<'email' | 'otp'>('email');
@@ -49,6 +68,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [gisFallback, setGisFallback] = useState(false);
+  const [gisRetryNonce, setGisRetryNonce] = useState(0);
+
+  const googleBtnRef = useRef<HTMLDivElement>(null);
+
+  const gisEnabled =
+    cloudConfigured &&
+    !cloudUser &&
+    Boolean(googleClientId) &&
+    isGoogleIdentityAvailable() &&
+    !gisFallback;
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -60,6 +92,74 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [onClose]);
+
+  useEffect(() => {
+    if (!gisEnabled) return;
+    const container = googleBtnRef.current;
+    if (!container) return;
+
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const [gsi, { rawNonce, hashedNonce }] = await Promise.all([
+          loadGoogleIdentityScript(),
+          generateGoogleNoncePair(),
+        ]);
+        if (cancelled || !googleBtnRef.current) return;
+
+        googleBtnRef.current.innerHTML = '';
+        const containerWidth = googleBtnRef.current.clientWidth || 380;
+        const widthPx = Math.max(240, Math.min(400, Math.round(containerWidth)));
+
+        gsi.initialize({
+          client_id: googleClientId,
+          nonce: hashedNonce,
+          ux_mode: 'popup',
+          use_fedcm_for_prompt: false,
+          callback: (response) => {
+            if (!response.credential) {
+              setErrorMsg('Google не передал токен входа. Попробуйте ещё раз.');
+              setGisRetryNonce((n) => n + 1);
+              return;
+            }
+            setErrorMsg(null);
+            setInfoMsg(null);
+            setBusy(true);
+            void signInWithGoogleIdToken(response.credential, rawNonce).then((res) => {
+              setBusy(false);
+              if (!res.ok) {
+                setErrorMsg(res.error ?? 'Не удалось войти через Google.');
+                setGisRetryNonce((n) => n + 1);
+                return;
+              }
+              onClose();
+            });
+          },
+        });
+
+        gsi.renderButton(googleBtnRef.current, {
+          type: 'standard',
+          theme: settings.theme === 'dark' ? 'filled_black' : 'outline',
+          size: 'large',
+          text: 'continue_with',
+          shape: 'pill',
+          logo_alignment: 'left',
+          width: widthPx,
+          locale: 'ru',
+        });
+      } catch {
+        if (!cancelled) {
+          setGisFallback(true);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      container.innerHTML = '';
+    };
+  }, [gisEnabled, settings.theme, gisRetryNonce, signInWithGoogleIdToken, onClose]);
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,6 +213,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
     }
     setInfoMsg('Повторное письмо отправлено.');
   };
+
+  const handleConfirmReset = async () => {
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setResetting(true);
+    const res = await clearActiveProfileHistory();
+    setResetting(false);
+    setConfirmReset(false);
+    if (!res.ok) {
+      setErrorMsg(res.error ?? 'Не удалось сбросить прогресс в облаке.');
+      return;
+    }
+    setInfoMsg('Прогресс сброшен локально и в облаке.');
+  };
+
+  const providerLabel = cloudUser ? formatProviderLabel(cloudUser.provider) : null;
 
   return (
     <motion.div
@@ -191,8 +307,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                   <div>
                     <strong>Ключи в Vercel</strong>
                     <div className="auth-setup-desc">
-                      Добавьте <code>VITE_SUPABASE_URL</code> и <code>VITE_SUPABASE_ANON_KEY</code> и
-                      сделайте Redeploy.
+                      Добавьте <code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code> и
+                      опционально <code>VITE_GOOGLE_CLIENT_ID</code> для входа через Google на вашем
+                      домене, затем сделайте Redeploy.
                     </div>
                   </div>
                 </div>
@@ -213,40 +330,55 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
             /* Branch 2: Signed in user */
             <>
               <div className="auth-account-card">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <span className="cloud-icon-badge">
-                      <Cloud size={16} />
-                    </span>
-                    <div style={{ minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontSize: '0.92rem',
-                          fontWeight: 560,
-                          color: 'var(--ink-primary)',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {cloudUser.email}
-                      </div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginTop: 2 }}>
-                        {cloudSyncStatus === 'syncing'
-                          ? 'Синхронизация прогресса…'
-                          : cloudSyncStatus === 'error'
-                            ? 'Ошибка синхронизации'
-                            : `Синхронизировано${lastSyncedAt ? ` · ${formatSyncTime(lastSyncedAt)}` : ''}`}
-                      </div>
+                <div className="auth-account-head">
+                  <UserAvatar
+                    size={46}
+                    avatarUrl={cloudUser.avatarUrl}
+                    name={cloudUser.fullName ?? activeProfile.name}
+                    email={cloudUser.email}
+                    accentColor={activeProfile.accentColor}
+                  />
+
+                  <div className="auth-account-meta">
+                    <div className="auth-account-name">
+                      {cloudUser.fullName || 'Аккаунт Keylift'}
+                    </div>
+                    {cloudUser.email && (
+                      <div className="auth-account-email">{cloudUser.email}</div>
+                    )}
+                    <div className="auth-account-badges">
+                      {providerLabel && (
+                        <span className="profile-identity__provider">{providerLabel}</span>
+                      )}
+                      {cloudUser.emailVerified && (
+                        <span className="step-badge step-badge--passed">
+                          <ShieldCheck size={11} />
+                          <span>Почта подтверждена</span>
+                        </span>
+                      )}
                     </div>
                   </div>
+                </div>
 
-                  {cloudUser.emailVerified && (
-                    <span className="step-badge step-badge--passed" style={{ flexShrink: 0 }}>
-                      <ShieldCheck size={12} />
-                      <span>Почта подтверждена</span>
-                    </span>
-                  )}
+                <div className="auth-account-sync-bar">
+                  <span
+                    className={`cloud-status-dot ${
+                      cloudSyncStatus === 'synced'
+                        ? 'cloud-status-dot--synced'
+                        : cloudSyncStatus === 'syncing'
+                          ? 'cloud-status-dot--syncing'
+                          : cloudSyncStatus === 'error'
+                            ? 'cloud-status-dot--error'
+                            : ''
+                    }`}
+                  />
+                  <span>
+                    {cloudSyncStatus === 'syncing'
+                      ? 'Синхронизация прогресса…'
+                      : cloudSyncStatus === 'error'
+                        ? 'Ошибка синхронизации'
+                        : `Синхронизировано${lastSyncedAt ? ` · ${formatSyncTime(lastSyncedAt)}` : ''}`}
+                  </span>
                 </div>
 
                 {cloudSyncError && (
@@ -256,12 +388,64 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                 )}
               </div>
 
+              {infoMsg && (
+                <div className="auth-status-msg auth-status-msg--ok">
+                  <CheckCircle2 size={14} style={{ flexShrink: 0 }} />
+                  <span>{infoMsg}</span>
+                </div>
+              )}
+              {errorMsg && <div className="auth-status-msg auth-status-msg--error">{errorMsg}</div>}
+
+              {/* Clean 2-step reset (local + cloud) */}
+              <div className="auth-reset-row">
+                <div>
+                  <div className="auth-reset-row__title">Сбросить прогресс</div>
+                  <div className="auth-reset-row__desc">
+                    Очистит уроки и статистику локально и в облаке
+                  </div>
+                </div>
+
+                {!confirmReset ? (
+                  <button
+                    type="button"
+                    id="auth-reset-progress-btn"
+                    className="btn-ghost"
+                    disabled={busy || resetting}
+                    onClick={() => setConfirmReset(true)}
+                  >
+                    <RotateCcw size={14} />
+                    <span>Сбросить</span>
+                  </button>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      disabled={resetting}
+                      onClick={() => setConfirmReset(false)}
+                    >
+                      Отмена
+                    </button>
+                    <button
+                      type="button"
+                      id="auth-confirm-reset-btn"
+                      className="btn-danger"
+                      style={{ height: 32, fontSize: '0.78rem', padding: '0 12px' }}
+                      disabled={resetting}
+                      onClick={() => void handleConfirmReset()}
+                    >
+                      {resetting ? 'Сбрасываем…' : 'Да, сбросить'}
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   id="auth-signout-btn"
                   className="btn-secondary"
-                  disabled={busy}
+                  disabled={busy || resetting}
                   onClick={() => {
                     void signOutCloud();
                   }}
@@ -274,7 +458,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                   type="button"
                   id="auth-sync-now-btn"
                   className="btn-primary"
-                  disabled={busy || cloudSyncStatus === 'syncing'}
+                  disabled={busy || resetting || cloudSyncStatus === 'syncing'}
                   onClick={() => {
                     void syncCloudNow();
                   }}
@@ -291,26 +475,41 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                 Войдите, чтобы сохранить текущий прогресс и синхронизировать его между устройствами.
               </p>
 
-              <div className="auth-oauth-row">
-                <button
-                  type="button"
-                  id="auth-google-btn"
-                  className="btn-secondary auth-oauth-btn"
-                  disabled={busy}
-                  onClick={() => void handleOAuth('google')}
-                >
-                  <span>Google</span>
-                </button>
-                <button
-                  type="button"
-                  id="auth-github-btn"
-                  className="btn-secondary auth-oauth-btn"
-                  disabled={busy}
-                  onClick={() => void handleOAuth('github')}
-                >
-                  <span>GitHub</span>
-                </button>
-              </div>
+              {gisEnabled ? (
+                <div className="auth-oauth-stack">
+                  <div ref={googleBtnRef} id="auth-google-gis-slot" className="auth-gis-slot" />
+                  <button
+                    type="button"
+                    id="auth-github-btn"
+                    className="btn-secondary auth-oauth-btn"
+                    disabled={busy}
+                    onClick={() => void handleOAuth('github')}
+                  >
+                    <span>Продолжить с GitHub</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="auth-oauth-row">
+                  <button
+                    type="button"
+                    id="auth-google-btn"
+                    className="btn-secondary auth-oauth-btn"
+                    disabled={busy}
+                    onClick={() => void handleOAuth('google')}
+                  >
+                    <span>Google</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="auth-github-btn"
+                    className="btn-secondary auth-oauth-btn"
+                    disabled={busy}
+                    onClick={() => void handleOAuth('github')}
+                  >
+                    <span>GitHub</span>
+                  </button>
+                </div>
+              )}
 
               <div className="auth-divider">
                 <span>или по Email с подтверждением</span>

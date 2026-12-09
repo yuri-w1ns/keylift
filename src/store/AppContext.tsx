@@ -1,4 +1,3 @@
-import type { User } from '@supabase/supabase-js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CODE_PRACTICE_SNIPPETS,
@@ -41,20 +40,13 @@ import type {
 import {
   type CloudSyncStatus,
   type CloudUser,
+  extractCloudUser,
   fetchCloudState,
   mergePersistedStates,
   pushCloudState,
+  resetProfileProgress,
 } from './cloudSync';
 import { storageAdapter } from './storageAdapter';
-
-function toCloudUser(user: User): CloudUser {
-  return {
-    id: user.id,
-    email: user.email ?? '',
-    emailVerified: Boolean(user.email_confirmed_at),
-    provider: typeof user.app_metadata?.provider === 'string' ? user.app_metadata.provider : undefined,
-  };
-}
 
 function formatLocalDate(date: Date): string {
   const y = date.getFullYear();
@@ -346,7 +338,7 @@ interface AppContextValue {
   recordSession: (lesson: Lesson, analysis: SessionAnalysis) => void;
   recordDiagnostic: (report: DiagnosticReport) => void;
   loadDemoHistoryForActiveProfile: () => void;
-  clearActiveProfileHistory: () => void;
+  clearActiveProfileHistory: () => Promise<{ ok: boolean; error?: string }>;
   exportActiveProfileJson: () => string;
   importProfileJson: (raw: string) => { ok: boolean; error?: string };
   cloudConfigured: boolean;
@@ -357,6 +349,10 @@ interface AppContextValue {
   sendEmailOtp: (email: string) => Promise<{ ok: boolean; error?: string }>;
   verifyEmailOtp: (email: string, token: string) => Promise<{ ok: boolean; error?: string }>;
   signInWithOAuth: (provider: 'google' | 'github') => Promise<{ ok: boolean; error?: string }>;
+  signInWithGoogleIdToken: (
+    idToken: string,
+    nonce: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   signOutCloud: () => Promise<void>;
   syncCloudNow: () => Promise<void>;
 }
@@ -467,7 +463,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       const user = data.session?.user;
       if (user) {
-        const mapped = toCloudUser(user);
+        const mapped = extractCloudUser(user);
         setCloudUser(mapped);
         void hydrateAndMergeCloud(mapped);
       } else {
@@ -480,7 +476,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       if (session?.user) {
-        const mapped = toCloudUser(session.user);
+        const mapped = extractCloudUser(session.user);
         setCloudUser(mapped);
         if (hydratedUserIdRef.current !== mapped.id) {
           void hydrateAndMergeCloud(mapped);
@@ -584,6 +580,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: { redirectTo },
+      });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      return { ok: true };
+    },
+    []
+  );
+
+  const signInWithGoogleIdToken = useCallback(
+    async (idToken: string, nonce: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!supabase) {
+        return { ok: false, error: 'Облако Supabase ещё не подключено.' };
+      }
+      const { error } = await supabase.auth.signInWithIdToken({
+        provider: 'google',
+        token: idToken,
+        nonce,
       });
       if (error) {
         return { ok: false, error: error.message };
@@ -1181,32 +1195,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   }, []);
 
-  const clearActiveProfileHistory = useCallback(() => {
-    setPersisted((prev) => ({
-      ...prev,
-      profiles: prev.profiles.map((p) => {
-        if (p.id !== prev.activeProfileId) return p;
-        return {
-          ...p,
-          totalTimeMs: 0,
-          totalChars: 0,
-          totalErrors: 0,
-          bestWpm: 0,
-          avgWpm: 0,
-          completedLessonIds: [],
-          lessonBestWpm: {},
-          keyMetrics: {},
-          bigramMetrics: {},
-          keyMetricsByLang: { ru: {}, en: {} },
-          bigramMetricsByLang: { ru: {}, en: {} },
-          diagnosticByLang: {},
-          sessionLogs: [],
-          dailyActivity: {},
-          lastDiagnostic: undefined,
-        };
-      }),
-    }));
-  }, []);
+  const clearActiveProfileHistory = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+  }> => {
+    const current = persistedRef.current;
+    const nextState: PersistedState = {
+      ...current,
+      profiles: current.profiles.map((p) =>
+        p.id === current.activeProfileId ? resetProfileProgress(p) : p
+      ),
+    };
+
+    persistedRef.current = nextState;
+    storageAdapter.saveState(nextState);
+    if (supabase && cloudUser && hydratedUserIdRef.current === cloudUser.id) {
+      skipNextPushRef.current = true;
+    }
+    setPersisted(nextState);
+
+    const nextActive =
+      nextState.profiles.find((p) => p.id === nextState.activeProfileId) ??
+      nextState.profiles[0];
+    if (nextActive) {
+      setActiveLesson(getRecommendedLessonForLevel(nextActive.language, 'zero'));
+    }
+
+    if (supabase && cloudUser) {
+      setCloudSyncStatus('syncing');
+      setCloudSyncError(null);
+      const res = await pushCloudState(cloudUser.id, nextState);
+      if (!res.ok) {
+        setCloudSyncStatus('error');
+        setCloudSyncError(res.error ?? 'Не удалось сбросить прогресс в облаке.');
+        return { ok: false, error: res.error };
+      }
+      hydratedUserIdRef.current = cloudUser.id;
+      setCloudSyncStatus('synced');
+      setLastSyncedAt(new Date().toISOString());
+    }
+
+    return { ok: true };
+  }, [cloudUser]);
 
   const exportActiveProfileJson = useCallback(() => {
     return JSON.stringify(activeProfile, null, 2);
@@ -1317,6 +1347,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     sendEmailOtp,
     verifyEmailOtp,
     signInWithOAuth,
+    signInWithGoogleIdToken,
     signOutCloud,
     syncCloudNow,
   };

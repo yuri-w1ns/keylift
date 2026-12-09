@@ -8,9 +8,10 @@ interface ProfileModalProps {
   mode: 'create' | 'edit';
   initialProfile?: Profile;
   canDelete?: boolean;
+  isCloudSignedIn?: boolean;
   onSave: (input: CreateProfileInput) => void;
   onDelete?: () => void;
-  onResetHistory?: () => void;
+  onResetHistory?: () => void | Promise<unknown>;
   onClose: () => void;
 }
 
@@ -21,6 +22,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   mode,
   initialProfile,
   canDelete = false,
+  isCloudSignedIn = false,
   onSave,
   onDelete,
   onResetHistory,
@@ -192,7 +194,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               }}
             >
               <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                Очистить прогресс и статистику
+                {isCloudSignedIn
+                  ? 'Очистить прогресс локально и в облаке'
+                  : 'Очистить прогресс и статистику'}
               </span>
               {!confirmReset ? (
                 <button
@@ -211,7 +215,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   className="btn-danger"
                   style={{ height: 32, fontSize: '0.8rem', padding: '0 12px' }}
                   onClick={() => {
-                    onResetHistory();
+                    void onResetHistory();
                     onClose();
                   }}
                 >
