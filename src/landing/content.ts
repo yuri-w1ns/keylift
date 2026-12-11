@@ -36,11 +36,3 @@ export const DEMO_KEY_METRICS: Record<string, KeyAggregate> = {
 };
 
 export const PROGRESS_POINTS = [18, 21, 24, 23, 28, 31, 34, 33, 38, 41, 44, 47, 46, 51, 55, 58, 61, 64];
-
-export const DETAILS = [
-  { title: 'Звук свитчей', text: 'Thock, clicky или тихий ноутбук.' },
-  { title: 'Zen-режим', text: 'Интерфейс исчезает, пока ты печатаешь.' },
-  { title: 'Авто-раскладка', text: 'Учись на ЙЦУКЕН, даже если в системе стоит EN.' },
-  { title: 'Облако', text: 'Прогресс сохраняется между устройствами.' },
-  { title: 'Тёмная тема', text: 'Для вечерних тренировок.' },
-];

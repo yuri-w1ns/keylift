@@ -1,10 +1,10 @@
-import { motion } from 'framer-motion';
 import React from 'react';
 import logoUrl from '../assets/logo-keycap.png';
-import { APP_URL, DETAILS, DIAGNOSTIC_URL, NAV_LINKS } from './content';
+import { APP_URL, DIAGNOSTIC_URL, NAV_LINKS } from './content';
 import { CtaButtons } from './hero/CtaButtons';
 import { Hero } from './hero/Hero';
 import { AdaptiveSection } from './sections/AdaptiveSection';
+import { DetailsBento } from './sections/DetailsBento';
 import { DiagnosticSection } from './sections/DiagnosticSection';
 import { FinalCta } from './sections/FinalCta';
 import { KeyFx } from './sections/KeyFx';
@@ -33,65 +33,88 @@ const LandingNav: React.FC = () => (
   </header>
 );
 
-/* ---------- Details: calm, staggered fade-up ---------- */
-const DetailsSection: React.FC = () => (
-  <section className="l-section" aria-labelledby="details-title">
-    <h2 id="details-title" className="l-title l-title--small">
-      И мелочи, которые приятно чувствовать.
-    </h2>
-    <ul className="l-details">
-      {DETAILS.map((d, i) => (
-        <motion.li
-          key={d.title}
-          initial={{ opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-15% 0px' }}
-          transition={{ delay: i * 0.08, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <h3>{d.title}</h3>
-          <p>{d.text}</p>
-        </motion.li>
-      ))}
-    </ul>
-  </section>
-);
+/* ---------- Footer: Apple/Google style, link columns + giant wordmark ---------- */
+const FOOTER_COLS = [
+  {
+    title: 'Тренажёр',
+    links: [
+      { href: APP_URL, label: 'Начать печатать' },
+      { href: DIAGNOSTIC_URL, label: 'Диагностика' },
+      { href: '/app/levels', label: 'Уроки' },
+      { href: '/app/profile', label: 'Профиль и статистика' },
+    ],
+  },
+  {
+    title: 'Как это работает',
+    links: [
+      { href: '#path', label: '15 модулей' },
+      { href: '#diagnostic', label: 'Карта слабых клавиш' },
+      { href: '#progress', label: 'Прогресс в WPM' },
+      { href: '#details-title', label: 'Детали' },
+    ],
+  },
+  {
+    title: 'Сообщество',
+    links: [
+      { href: 'https://github.com/yuri-w1ns/keylift', label: 'GitHub', external: true },
+      { href: 'https://github.com/yuri-w1ns/keylift/issues', label: 'Сообщить об ошибке', external: true },
+    ],
+  },
+];
 
-/* ---------- Footer ---------- */
 const Footer: React.FC = () => (
   <footer className="l-footer">
-    <div className="l-footer__top">
-      <div className="l-footer__brandcol">
-        <a href="/" className="l-brand">
-          <img src={logoUrl} alt="" width={24} height={24} />
-          <span>Keylift</span>
-        </a>
-        <p className="l-footer__tagline">Печатай вслепую. Быстрее, чем думаешь.</p>
-      </div>
-      <div className="l-footer__cols">
-        <div>
-          <h3>Продукт</h3>
-          <a href={APP_URL}>Тренажёр</a>
-          <a href={DIAGNOSTIC_URL}>Диагностика</a>
-          <a href="/app/levels">Уроки</a>
-        </div>
-        <div>
-          <h3>Ресурсы</h3>
-          <a href="#path">Как это работает</a>
-          <a href="#progress">Что такое WPM</a>
-        </div>
-        <div>
-          <h3>Связь</h3>
-          <a href="https://github.com/yuri-w1ns/keylift" target="_blank" rel="noreferrer">
-            GitHub
+    <div className="l-footer__inner">
+      <div className="l-footer__top">
+        <div className="l-footer__brandcol">
+          <a href="/" className="l-brand">
+            <img src={logoUrl} alt="" width={28} height={28} />
+            <span>Keylift</span>
+          </a>
+          <p className="l-footer__tagline">
+            Тренажёр слепой печати
+            <br />
+            для русского и английского.
+          </p>
+          <a href={APP_URL} className="l-btn l-btn--inverse l-btn--small">
+            Открыть тренажёр
           </a>
         </div>
+        <nav className="l-footer__cols" aria-label="Ссылки в подвале">
+          {FOOTER_COLS.map((col) => (
+            <div key={col.title}>
+              <h3>{col.title}</h3>
+              {col.links.map((l) => (
+                <a
+                  key={l.label}
+                  href={l.href}
+                  {...('external' in l && l.external ? { target: '_blank', rel: 'noreferrer' } : {})}
+                >
+                  {l.label}
+                </a>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </div>
+      <div className="l-footer__bottom">
+        <span>© 2026 Keylift. Сделано W1ns.</span>
+        <span className="l-footer__meta">
+          <span>Бесплатно</span>
+          <span>Работает в браузере</span>
+          <span>RU · EN</span>
+        </span>
+        <span className="l-footer__secret">
+          Напечатай <kbd>keylift</kbd>
+        </span>
       </div>
     </div>
-    <div className="l-footer__bottom">
-      <span>© 2026 Keylift · Сделано W1ns</span>
-      <span className="l-footer__secret">
-        Напечатай <kbd>keylift</kbd>
-      </span>
+    <div className="l-footer__wordmark" aria-hidden="true">
+      {'Keylift'.split('').map((ch, i) => (
+        <span key={i} style={{ ['--i' as string]: i }}>
+          {ch}
+        </span>
+      ))}
     </div>
   </footer>
 );
@@ -107,7 +130,7 @@ export const Landing: React.FC = () => (
       <AdaptiveSection />
       <ProgressSection />
       <LanguagesSection />
-      <DetailsSection />
+      <DetailsBento />
       <FinalCta />
     </main>
     <Footer />
