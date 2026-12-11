@@ -56,7 +56,7 @@ function renderTranslucentHand(
         rx="22"
         fill="none"
         stroke="var(--ink-muted)"
-        strokeOpacity="0.14"
+        strokeOpacity="0"
         strokeWidth="1.4"
       />
       {fingers.map((f) => {
@@ -80,9 +80,9 @@ function renderTranslucentHand(
               rx={f.w / 2}
               transform={transform}
               fill={isActive ? meta.hex : 'transparent'}
-              fillOpacity={isActive ? 0.16 : 0}
+              fillOpacity={isActive ? 0.12 : 0}
               stroke={isActive ? meta.hex : 'var(--ink-muted)'}
-              strokeOpacity={isActive ? 0.72 : 0.16}
+              strokeOpacity={isActive ? 0.72 : 0}
               strokeWidth={isActive ? 2 : 1.3}
             />
             {isActive && (

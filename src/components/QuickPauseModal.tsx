@@ -30,7 +30,7 @@ export const QuickPauseModal: React.FC<QuickPauseModalProps> = ({
   onResume,
   onRestart,
 }) => {
-  const { settings, setSoundProfile, setErrorMode, setActiveView } = useApp();
+  const { settings, setSoundProfile, setErrorMode, setActiveView, toggleEmulateLayout } = useApp();
 
   const speedLabel =
     settings.speedUnit === 'wpm' ? `${liveWpm} WPM` : `${liveCpm} зн/м`;
@@ -140,6 +140,40 @@ export const QuickPauseModal: React.FC<QuickPauseModalProps> = ({
                     {active && (
                       <motion.span
                         layoutId="pause-error-thumb"
+                        className="pause-seg__thumb"
+                        transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                      />
+                    )}
+                    <span className="pause-seg__label">{seg.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="pause-setting-row">
+            <span className="pause-setting-label">Раскладка</span>
+            <div className="pause-seg pause-seg--compact" role="group" aria-label="Авто-раскладка">
+              {([
+                { id: false, label: 'ОС', title: 'Символы как в раскладке системы' },
+                { id: true, label: 'Авто', title: 'Физические клавиши независимо от раскладки ОС' },
+              ] as const).map((seg) => {
+                const active = settings.emulateLayout === seg.id;
+                return (
+                  <button
+                    key={seg.label}
+                    type="button"
+                    id={`pause-layout-${seg.id ? 'auto' : 'os'}`}
+                    className={`pause-seg__btn ${active ? 'pause-seg__btn--active' : ''}`}
+                    aria-pressed={active}
+                    title={seg.title}
+                    onClick={() => {
+                      if (!active) toggleEmulateLayout();
+                    }}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="pause-layout-thumb"
                         className="pause-seg__thumb"
                         transition={{ type: 'spring', stiffness: 520, damping: 38 }}
                       />
