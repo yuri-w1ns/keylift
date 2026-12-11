@@ -155,7 +155,8 @@
 }
 
 .profile-trigger__lang {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -189,7 +190,8 @@
 }
 
 .profile-chip__lang {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 0.7rem;
   font-weight: 600;
   padding: 1px 6px;
@@ -422,7 +424,8 @@
 }
 
 .telemetry-stat__value {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 1rem;
   font-weight: 600;
   color: var(--ink-primary);
@@ -801,7 +804,8 @@
 }
 
 .curriculum-lang-tag {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 0.76rem;
   font-weight: 560;
   color: var(--ink-muted);
@@ -844,7 +848,8 @@
 }
 
 .curriculum-hero__eyebrow {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 0.74rem;
   font-weight: 560;
   color: var(--zone-index);
@@ -927,7 +932,8 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 0.74rem;
   font-weight: 600;
   color: var(--ink-muted);
@@ -977,7 +983,8 @@
 }
 
 .track-row__count {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 0.76rem;
   font-weight: 560;
   color: var(--ink-muted);
@@ -1091,7 +1098,8 @@
 }
 
 .stepper-label__wpm {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 0.72rem;
   color: var(--ink-ghost);
 }
@@ -1254,7 +1262,8 @@
 }
 
 .stat-tile__value {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 1.45rem;
   font-weight: 600;
   color: var(--ink-primary);
@@ -1424,7 +1433,8 @@
 }
 
 .hand-split-tile__val {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 0.86rem;
   font-weight: 580;
   color: var(--ink-primary);
@@ -2208,3 +2218,86 @@
 }
 
 
+
+.text-footer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 10px;
+  color: var(--ink-muted);
+  opacity: 0.7;
+  font-size: 0.78rem;
+}
+
+.text-footer-hint kbd {
+  font-family: inherit;
+  font-size: 0.72rem;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+}
+
+/* Profile hero — one big number (Apple-style) */
+.profile-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 40px 0 32px;
+  gap: 10px;
+}
+
+.profile-hero__number {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.profile-hero__value {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(4.5rem, 11vw, 8rem);
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+  color: var(--ink-primary);
+}
+
+.profile-hero__unit {
+  font-size: 1.1rem;
+  font-weight: 560;
+  color: var(--ink-muted);
+  letter-spacing: 0.02em;
+}
+
+.profile-hero__caption {
+  font-size: 0.92rem;
+  color: var(--ink-muted);
+}
+
+.profile-hero__progress {
+  width: min(360px, 80%);
+  height: 3px;
+  border-radius: 999px;
+  background: var(--border-hairline);
+  overflow: hidden;
+  margin-top: 14px;
+}
+
+.profile-hero__progress span {
+  display: block;
+  height: 100%;
+  background: var(--ink-primary);
+  border-radius: inherit;
+  transition: width 0.6s var(--ease-antigravity);
+}
+
+.profile-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 22px;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}

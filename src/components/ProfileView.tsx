@@ -564,48 +564,40 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       )}
 
-      {/* 2. Four Crisp KPI Cards */}
-      <div className="profile-kpi-grid">
-        <div className="stat-tile">
-          <span className="stat-tile__label">Точность</span>
-          <span className="stat-tile__value">{filteredMetrics.accuracy}%</span>
-          <span className="stat-tile__sub">
-            {filteredMetrics.totalErrors}{' '}
-            {pluralizeRu(filteredMetrics.totalErrors, 'ошибка', 'ошибки', 'ошибок')}
-          </span>
+      {/* 2. Hero metric: one big number, everything else whispers */}
+      <section className="profile-hero" aria-label="Главная метрика">
+        <div className="profile-hero__number">
+          <span className="profile-hero__value">{filteredMetrics.avgWpm}</span>
+          <span className="profile-hero__unit">WPM</span>
         </div>
-
-        <div className="stat-tile">
-          <span className="stat-tile__label">Скорость</span>
-          <span className="stat-tile__value">{filteredMetrics.avgWpm} WPM</span>
-          <span className="stat-tile__sub">рекорд: {filteredMetrics.bestWpm} WPM</span>
+        <p className="profile-hero__caption">средняя скорость · рекорд {filteredMetrics.bestWpm}</p>
+        <div className="profile-hero__progress" aria-hidden="true">
+          <span
+            style={{
+              width: `${
+                filteredMetrics.totalCourseLessons > 0
+                  ? Math.round((filteredMetrics.completedCount / filteredMetrics.totalCourseLessons) * 100)
+                  : 0
+              }%`,
+            }}
+          />
         </div>
-
-        <div
-          className="stat-tile"
-          title="Учитывается только чистое время набора — простой на сайте, уход со вкладки и паузы > 3 сек не засчитываются"
-        >
-          <span className="stat-tile__label">Время печати</span>
-          <span className="stat-tile__value">
-            {formatTimeConsistent(filteredMetrics.totalTimeMs)}
+        <p className="profile-hero__meta">
+          <span>Точность {filteredMetrics.accuracy}%</span>
+          <span
+            title="Учитывается только чистое время набора — простой на сайте, уход со вкладки и паузы > 3 сек не засчитываются"
+          >
+            {formatTimeConsistent(filteredMetrics.totalTimeMs)} печати
           </span>
-          <span className="stat-tile__sub">
-            сегодня: {formatTodayMinutes(todayMinutes)} / {activeProfile.dailyGoalMinutes} мин
+          <span>
+            Курс {filteredMetrics.completedCount} / {filteredMetrics.totalCourseLessons}
           </span>
-        </div>
-
-        <div className="stat-tile">
-          <span className="stat-tile__label">Прогресс курса</span>
-          <span className="stat-tile__value">
-            {filteredMetrics.completedCount} / {filteredMetrics.totalCourseLessons}
-          </span>
-          <span className="stat-tile__sub">
-            {filteredMetrics.totalChars.toLocaleString('ru-RU')} симв. ·{' '}
+          <span>
             {filteredMetrics.logs.length}{' '}
             {pluralizeRu(filteredMetrics.logs.length, 'сессия', 'сессии', 'сессий')}
           </span>
-        </div>
-      </div>
+        </p>
+      </section>
 
       {/* 3. Side-by-Side Calendar (14 Weeks) & WPM Trend Chart */}
       <div className="profile-charts-grid">

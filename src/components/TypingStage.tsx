@@ -64,7 +64,6 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     setIsZenMode,
     setGuideLevel,
     cycleGuideLevel,
-    toggleErrorMode,
     toggleEmulateLayout,
     toggleSpeedUnit,
     recordSession,
@@ -711,20 +710,6 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 
           <button
             type="button"
-            id="emulate-layout-btn"
-            className={`text-footer-btn ${
-              settings.emulateLayout ? 'text-footer-btn--accent' : ''
-            }`}
-            onClick={toggleEmulateLayout}
-            title="Маппинг физических клавиш независимо от раскладки ОС"
-          >
-            Авто-раскладка{settings.emulateLayout ? ' (вкл)' : ''}
-          </button>
-
-          <span className="text-footer-sep">|</span>
-
-          <button
-            type="button"
             id="weak-spots-btn"
             className="text-footer-btn"
             onClick={startAdaptivePractice}
@@ -732,17 +717,9 @@ export const TypingStage: React.FC<TypingStageProps> = ({
             Слабые места
           </button>
 
-          <span className="text-footer-sep">|</span>
-
-          <button
-            type="button"
-            id="error-mode-btn"
-            className={`text-footer-btn ${settings.errorMode === 'flow' ? 'text-footer-btn--active' : ''}`}
-            onClick={toggleErrorMode}
-            title="Стоп — ждёт верную клавишу; Поток — идёт дальше и позволяет Backspace"
-          >
-            Ошибки: {settings.errorMode === 'stop' ? 'стоп' : 'поток'}
-          </button>
+          <span className="text-footer-hint">
+            <kbd>Esc</kbd> настройки
+          </span>
         </div>
       )}
 
