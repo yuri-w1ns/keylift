@@ -357,6 +357,26 @@ interface AppContextValue {
   syncCloudNow: () => Promise<void>;
 }
 
+
+const APP_BASE = '/app';
+const VIEW_PATHS: Record<AppView, string> = {
+  train: APP_BASE,
+  levels: `${APP_BASE}/levels`,
+  diagnostic: `${APP_BASE}/diagnostic`,
+  profile: `${APP_BASE}/profile`,
+};
+
+function pathForView(view: AppView): string {
+  return VIEW_PATHS[view];
+}
+
+function viewFromPath(): AppView {
+  if (typeof window === 'undefined') return 'train';
+  const path = window.location.pathname.replace(/\/+$/, '');
+  const match = (Object.keys(VIEW_PATHS) as AppView[]).find((v) => VIEW_PATHS[v] === path);
+  return match ?? 'train';
+}
+
 const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -368,7 +388,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   }, [persisted.profiles, persisted.activeProfileId]);
 
-  const [activeView, setActiveViewState] = useState<AppView>('train');
+  const [activeView, setActiveViewState] = useState<AppView>(() => viewFromPath());
   const [showBootLoader, setShowBootLoader] = useState<boolean>(true);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(
     () => !persisted.settings.onboardingCompleted
@@ -632,6 +652,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const setActiveView = useCallback((view: AppView) => {
     setIsZenMode(false);
     setActiveViewState(view);
+  }, []);
+
+  // Keep the address bar in sync with the active tab: /app, /app/levels, /app/diagnostic, /app/profile
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const target = pathForView(activeView);
+    if (window.location.pathname.replace(/\/+$/, '') !== target) {
+      window.history.pushState({ view: activeView }, '', target + window.location.search);
+    }
+  }, [activeView]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPop = () => {
+      setIsZenMode(false);
+      setActiveViewState(viewFromPath());
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
   }, []);
 
   const finishBootLoader = useCallback(() => {
