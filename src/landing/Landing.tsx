@@ -1,6 +1,8 @@
 import React from 'react';
 import logoUrl from '../assets/logo-keycap.png';
 import { VirtualKeyboard } from '../components/VirtualKeyboard';
+import { CtaButtons } from './hero/CtaButtons';
+import { Hero } from './hero/Hero';
 import {
   APP_URL,
   DEMO_KEY_METRICS,
@@ -27,37 +29,9 @@ const LandingNav: React.FC = () => (
           </a>
         ))}
       </nav>
-      <a href={APP_URL} className="l-btn l-btn--small">
-        Открыть тренажёр
-      </a>
+      <CtaButtons size="small" />
     </div>
   </header>
-);
-
-/* ---------- 0. Hero ---------- */
-const Hero: React.FC = () => (
-  <section className="l-hero" aria-labelledby="hero-title">
-    <img src={logoUrl} alt="" className="l-hero__keycap" width={168} height={168} />
-    <h1 id="hero-title" className="l-display">
-      Печатай вслепую.
-      <span className="l-display__ghost">Быстрее, чем думаешь.</span>
-    </h1>
-    <p className="l-lead">
-      Тренажёр слепой печати для русского и английского. Диагностика за 45 секунд, 15 модулей и
-      тренировки по твоим ошибкам.
-    </p>
-    <div className="l-actions">
-      <a href={APP_URL} className="l-btn">
-        Начать бесплатно
-      </a>
-      <a href={DIAGNOSTIC_URL} className="l-btn l-btn--ghost">
-        Пройти диагностику
-      </a>
-    </div>
-    <p className="l-hero__hint">
-      <kbd>Нажми любую клавишу</kbd>
-    </p>
-  </section>
 );
 
 /* ---------- 1. Problem ---------- */
