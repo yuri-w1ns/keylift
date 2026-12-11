@@ -3,13 +3,14 @@ import logoUrl from '../assets/logo-keycap.png';
 import { VirtualKeyboard } from '../components/VirtualKeyboard';
 import { CtaButtons } from './hero/CtaButtons';
 import { Hero } from './hero/Hero';
+import { PathSection } from './sections/PathSection';
+import { Problem } from './sections/Problem';
 import {
   APP_URL,
   DEMO_KEY_METRICS,
   DETAILS,
   DIAGNOSTIC_URL,
   NAV_LINKS,
-  PATH_STAGES,
   PROGRESS_POINTS,
   SLOW_BIGRAMS,
 } from './content';
@@ -32,42 +33,6 @@ const LandingNav: React.FC = () => (
       <CtaButtons size="small" />
     </div>
   </header>
-);
-
-/* ---------- 1. Problem ---------- */
-const Problem: React.FC = () => (
-  <section className="l-section l-problem">
-    <p className="l-statement">
-      Ты смотришь на клавиатуру <strong>2&nbsp;000</strong> раз в день.
-      <span className="l-statement__ghost"> Каждый взгляд вниз сбивает мысль.</span>
-    </p>
-  </section>
-);
-
-/* ---------- 2. Path through 15 modules ---------- */
-const PathSection: React.FC = () => (
-  <section id="path" className="l-section l-path" aria-labelledby="path-title">
-    <div className="l-heading">
-      <span className="l-eyebrow">Модуль 01 / 15</span>
-      <h2 id="path-title" className="l-title">
-        15 модулей. От А и О до цифр.
-      </h2>
-      <p className="l-sub">Каждый модуль идёт в 3 шага: тренировка, комбинации, практика.</p>
-    </div>
-    <div className="l-keyboard-frame">
-      <VirtualKeyboard language="ru" guideLevel="zones" />
-    </div>
-    <ol className="l-stages">
-      {PATH_STAGES.map((s) => (
-        <li key={s.range} className="l-stage">
-          <span className="l-stage__range">Модули {s.range}</span>
-          <h3>{s.title}</h3>
-          <p>{s.text}</p>
-          <span className="l-stage__keys">{s.keys}</span>
-        </li>
-      ))}
-    </ol>
-  </section>
 );
 
 /* ---------- 3. Diagnostic ---------- */
