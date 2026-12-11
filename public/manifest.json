@@ -2,7 +2,7 @@
   "name": "Keylift — Тренажёр слепой печати",
   "short_name": "Keylift",
   "description": "Минималистичный тренажёр слепой печати для русского и английского языков с диагностикой техники.",
-  "start_url": "/",
+  "start_url": "/app",
   "display": "standalone",
   "background_color": "#FFFFFF",
   "theme_color": "#121317",
