@@ -1,18 +1,17 @@
+import { motion } from 'framer-motion';
 import React from 'react';
 import logoUrl from '../assets/logo-keycap.png';
+import { APP_URL, DETAILS, DIAGNOSTIC_URL, NAV_LINKS } from './content';
 import { CtaButtons } from './hero/CtaButtons';
 import { Hero } from './hero/Hero';
 import { AdaptiveSection } from './sections/AdaptiveSection';
 import { DiagnosticSection } from './sections/DiagnosticSection';
+import { FinalCta } from './sections/FinalCta';
+import { KeyFx } from './sections/KeyFx';
+import { LanguagesSection } from './sections/LanguagesSection';
 import { PathSection } from './sections/PathSection';
 import { Problem } from './sections/Problem';
-import {
-  APP_URL,
-  DETAILS,
-  DIAGNOSTIC_URL,
-  NAV_LINKS,
-  PROGRESS_POINTS,
-} from './content';
+import { ProgressSection } from './sections/ProgressSection';
 
 /* ---------- Nav ---------- */
 const LandingNav: React.FC = () => (
@@ -34,85 +33,26 @@ const LandingNav: React.FC = () => (
   </header>
 );
 
-/* ---------- 5. Progress ---------- */
-function sparkPath(points: number[], w: number, h: number): string {
-  const min = Math.min(...points);
-  const max = Math.max(...points);
-  return points
-    .map((p, i) => {
-      const x = (i / (points.length - 1)) * w;
-      const y = h - ((p - min) / (max - min)) * h;
-      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
-}
-
-const ProgressSection: React.FC = () => (
-  <section id="progress" className="l-section l-progress" aria-labelledby="progress-title">
-    <span className="l-eyebrow">Прогресс</span>
-    <h2 id="progress-title" className="l-sr-only">
-      Прогресс за 3 недели
-    </h2>
-    <div className="l-bignum">
-      <span className="l-bignum__value">{PROGRESS_POINTS[PROGRESS_POINTS.length - 1]}</span>
-      <span className="l-bignum__unit">WPM</span>
-    </div>
-    <p className="l-sub">Было {PROGRESS_POINTS[0]}. Три недели по 15 минут в день.</p>
-    <svg className="l-spark" viewBox="0 0 600 80" preserveAspectRatio="none" aria-hidden="true">
-      <path d={sparkPath(PROGRESS_POINTS, 600, 76)} transform="translate(0 2)" />
-    </svg>
-  </section>
-);
-
-/* ---------- 6. Two languages ---------- */
-const RU_ROW = ['Й', 'Ц', 'У', 'К', 'Е', 'Н'];
-const EN_ROW = ['Q', 'W', 'E', 'R', 'T', 'Y'];
-
-const LanguagesSection: React.FC = () => (
-  <section className="l-section" aria-labelledby="lang-title">
-    <div className="l-heading">
-      <span className="l-eyebrow">Два языка</span>
-      <h2 id="lang-title" className="l-title">
-        ЙЦУКЕН и QWERTY в одном тренажёре.
-      </h2>
-    </div>
-    <div className="l-flip">
-      {RU_ROW.map((ru, i) => (
-        <span key={ru} className="l-flip__key">
-          <span className="l-flip__ru">{ru}</span>
-          <span className="l-flip__en">{EN_ROW[i]}</span>
-        </span>
-      ))}
-    </div>
-  </section>
-);
-
-/* ---------- 7. Details ---------- */
+/* ---------- Details: calm, staggered fade-up ---------- */
 const DetailsSection: React.FC = () => (
   <section className="l-section" aria-labelledby="details-title">
     <h2 id="details-title" className="l-title l-title--small">
       И мелочи, которые приятно чувствовать.
     </h2>
     <ul className="l-details">
-      {DETAILS.map((d) => (
-        <li key={d.title}>
+      {DETAILS.map((d, i) => (
+        <motion.li
+          key={d.title}
+          initial={{ opacity: 0, y: 18 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: '-15% 0px' }}
+          transition={{ delay: i * 0.08, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+        >
           <h3>{d.title}</h3>
           <p>{d.text}</p>
-        </li>
+        </motion.li>
       ))}
     </ul>
-  </section>
-);
-
-/* ---------- Final CTA ---------- */
-const FinalCta: React.FC = () => (
-  <section className="l-final" aria-labelledby="final-title">
-    <h2 id="final-title" className="l-final__title">
-      Нажми <kbd className="l-final__key">Enter</kbd>, чтобы начать.
-    </h2>
-    <a href={APP_URL} className="l-btn l-btn--inverse">
-      Открыть тренажёр
-    </a>
   </section>
 );
 
@@ -120,10 +60,13 @@ const FinalCta: React.FC = () => (
 const Footer: React.FC = () => (
   <footer className="l-footer">
     <div className="l-footer__top">
-      <a href="/" className="l-brand">
-        <img src={logoUrl} alt="" width={24} height={24} />
-        <span>Keylift</span>
-      </a>
+      <div className="l-footer__brandcol">
+        <a href="/" className="l-brand">
+          <img src={logoUrl} alt="" width={24} height={24} />
+          <span>Keylift</span>
+        </a>
+        <p className="l-footer__tagline">Печатай вслепую. Быстрее, чем думаешь.</p>
+      </div>
       <div className="l-footer__cols">
         <div>
           <h3>Продукт</h3>
@@ -145,8 +88,10 @@ const Footer: React.FC = () => (
       </div>
     </div>
     <div className="l-footer__bottom">
-      <span>© 2026 Keylift</span>
-      <span>Сделано W1ns</span>
+      <span>© 2026 Keylift · Сделано W1ns</span>
+      <span className="l-footer__secret">
+        Напечатай <kbd>keylift</kbd>
+      </span>
     </div>
   </footer>
 );
@@ -166,5 +111,6 @@ export const Landing: React.FC = () => (
       <FinalCta />
     </main>
     <Footer />
+    <KeyFx />
   </>
 );
