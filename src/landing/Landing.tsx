@@ -1,18 +1,17 @@
 import React from 'react';
 import logoUrl from '../assets/logo-keycap.png';
-import { VirtualKeyboard } from '../components/VirtualKeyboard';
 import { CtaButtons } from './hero/CtaButtons';
 import { Hero } from './hero/Hero';
+import { AdaptiveSection } from './sections/AdaptiveSection';
+import { DiagnosticSection } from './sections/DiagnosticSection';
 import { PathSection } from './sections/PathSection';
 import { Problem } from './sections/Problem';
 import {
   APP_URL,
-  DEMO_KEY_METRICS,
   DETAILS,
   DIAGNOSTIC_URL,
   NAV_LINKS,
   PROGRESS_POINTS,
-  SLOW_BIGRAMS,
 } from './content';
 
 /* ---------- Nav ---------- */
@@ -33,47 +32,6 @@ const LandingNav: React.FC = () => (
       <CtaButtons size="small" />
     </div>
   </header>
-);
-
-/* ---------- 3. Diagnostic ---------- */
-const DiagnosticSection: React.FC = () => (
-  <section id="diagnostic" className="l-section" aria-labelledby="diag-title">
-    <div className="l-heading">
-      <span className="l-eyebrow">Диагностика</span>
-      <h2 id="diag-title" className="l-title">
-        45 секунд, и мы знаем твои слабые места.
-      </h2>
-      <p className="l-sub">Скорость каждой клавиши, ошибки, ритм и медленные сочетания.</p>
-    </div>
-    <div className="l-keyboard-frame">
-      <VirtualKeyboard language="ru" mode="heatmap" heatmapMetric="speed" keyMetrics={DEMO_KEY_METRICS} />
-    </div>
-    <div className="l-chips" aria-label="Медленные сочетания">
-      {SLOW_BIGRAMS.map((b) => (
-        <span key={b} className="l-chip">
-          {b}
-        </span>
-      ))}
-    </div>
-  </section>
-);
-
-/* ---------- 4. Adaptive drills ---------- */
-const AdaptiveSection: React.FC = () => (
-  <section className="l-section" aria-labelledby="adaptive-title">
-    <div className="l-heading">
-      <span className="l-eyebrow">Адаптивные тренировки</span>
-      <h2 id="adaptive-title" className="l-title">
-        Упражнения из твоих же ошибок.
-      </h2>
-      <p className="l-sub">Тренажёр собирает строку из клавиш и связок, на которых ты спотыкаешься.</p>
-    </div>
-    <p className="l-drill" aria-label="Пример упражнения">
-      <span className="l-drill__done">щи жэ эщ </span>
-      <span className="l-drill__caret" />
-      щука жэ эхо щит жест эра щи
-    </p>
-  </section>
 );
 
 /* ---------- 5. Progress ---------- */
