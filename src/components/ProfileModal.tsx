@@ -35,6 +35,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [dailyGoalMinutes, setDailyGoalMinutes] = useState(
     initialProfile?.dailyGoalMinutes ?? 15
   );
+  const [englishEnabled, setEnglishEnabled] = useState(
+    initialProfile?.englishChoice?.enabled ?? true
+  );
   const [confirmReset, setConfirmReset] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -45,6 +48,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       level,
       accentColor,
       dailyGoalMinutes,
+      englishEnabled,
     });
     onClose();
   };
@@ -155,6 +159,32 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   onClick={() => setDailyGoalMinutes(mins)}
                 >
                   {mins} мин
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="form-field">
+            <span className="form-label">Английские фразы</span>
+            <div
+              className="segmented-control"
+              role="group"
+              aria-label="Вкладка с английскими фразами"
+              style={{ width: '100%', justifyContent: 'space-between' }}
+            >
+              {([true, false] as const).map((on) => (
+                <button
+                  key={String(on)}
+                  type="button"
+                  id={`profile-english-${on ? 'on' : 'off'}`}
+                  style={{ flex: 1 }}
+                  aria-pressed={englishEnabled === on}
+                  className={`segmented-control__btn ${
+                    englishEnabled === on ? 'segmented-control__btn--active' : ''
+                  }`}
+                  onClick={() => setEnglishEnabled(on)}
+                >
+                  {on ? 'Показывать' : 'Скрыть'}
                 </button>
               ))}
             </div>

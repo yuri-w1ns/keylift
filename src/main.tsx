@@ -7,6 +7,7 @@ import './styles/tokens.css';
 import './styles/global.css';
 import './styles/keyboard.css';
 import './styles/components.css';
+import './styles/wizard.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

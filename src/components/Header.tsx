@@ -45,6 +45,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) 
     profiles,
     activeProfile,
     activeView,
+    englishEnabled,
     setActiveView,
     switchLanguage,
     switchProfile,
@@ -74,6 +75,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) 
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
+  // A direct link still opens the tab, so it stays visible while it is open
+  const navItems = NAV_ITEMS.filter(
+    (item) => item.id !== 'english' || englishEnabled || activeView === 'english'
+  );
+
   const hideInZen = isZenMode && activeView === 'train';
 
   return (
@@ -91,7 +97,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) 
           </button>
 
           <nav className="header-nav" aria-label="Основная навигация">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeView === item.id;
               return (

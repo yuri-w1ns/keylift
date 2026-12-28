@@ -30,7 +30,15 @@ export const QuickPauseModal: React.FC<QuickPauseModalProps> = ({
   onResume,
   onRestart,
 }) => {
-  const { settings, setSoundProfile, setErrorMode, setActiveView, toggleEmulateLayout } = useApp();
+  const {
+    settings,
+    englishEnabled,
+    setEnglishEnabled,
+    setSoundProfile,
+    setErrorMode,
+    setActiveView,
+    toggleEmulateLayout,
+  } = useApp();
 
   const speedLabel =
     settings.speedUnit === 'wpm' ? `${liveWpm} WPM` : `${liveCpm} зн/м`;
@@ -174,6 +182,40 @@ export const QuickPauseModal: React.FC<QuickPauseModalProps> = ({
                     {active && (
                       <motion.span
                         layoutId="pause-layout-thumb"
+                        className="pause-seg__thumb"
+                        transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                      />
+                    )}
+                    <span className="pause-seg__label">{seg.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="pause-setting-row">
+            <span className="pause-setting-label">Английский</span>
+            <div className="pause-seg pause-seg--compact" role="group" aria-label="Вкладка с английскими фразами">
+              {([
+                { on: false, label: 'Выкл', title: 'Скрыть вкладку с английскими фразами' },
+                { on: true, label: 'Вкл', title: 'Показывать вкладку с английскими фразами' },
+              ] as const).map((seg) => {
+                const active = englishEnabled === seg.on;
+                return (
+                  <button
+                    key={seg.label}
+                    type="button"
+                    id={`pause-english-${seg.on ? 'on' : 'off'}`}
+                    className={`pause-seg__btn ${active ? 'pause-seg__btn--active' : ''}`}
+                    aria-pressed={active}
+                    title={seg.title}
+                    onClick={() => {
+                      if (!active) setEnglishEnabled(seg.on);
+                    }}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="pause-english-thumb"
                         className="pause-seg__thumb"
                         transition={{ type: 'spring', stiffness: 520, damping: 38 }}
                       />

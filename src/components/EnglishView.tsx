@@ -23,9 +23,17 @@ interface Session {
 }
 
 export const EnglishView: React.FC<EnglishViewProps> = ({ disableCapture }) => {
-  const { activeProfile } = useApp();
+  const { activeProfile, daily, continueDaily } = useApp();
   const progress = activeProfile.phraseProgress ?? {};
-  const [session, setSession] = useState<Session | null>(null);
+  // Inside the "today" session the phrases are picked and opened right away
+  const [session, setSession] = useState<Session | null>(() => {
+    if (daily?.current !== 'phrases' || daily.done.includes('phrases')) return null;
+    const time = new Date();
+    const steps = buildPhraseSteps(ALL_PHRASES, progress, time);
+    return steps.length > 0
+      ? { key: time.getTime(), title: 'Фразы на сегодня', phrases: ALL_PHRASES, steps }
+      : null;
+  });
   const [now, setNow] = useState(() => new Date());
 
   const start = (title: string, phrases: Phrase[]) => {
@@ -42,6 +50,7 @@ export const EnglishView: React.FC<EnglishViewProps> = ({ disableCapture }) => {
         title={session.title}
         steps={session.steps}
         disableCapture={disableCapture}
+        onContinue={daily ? continueDaily : undefined}
         onAgain={() => start(session.title, session.phrases)}
         onExit={() => {
           setNow(new Date());

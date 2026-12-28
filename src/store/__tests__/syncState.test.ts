@@ -192,3 +192,19 @@ describe('deletions, resets and two devices', () => {
     expect(twice.profiles[0].dailyActivity['2026-12-20'].sessions).toBe(2);
   });
 });
+
+describe('English tab choice', () => {
+  const choice = (enabled: boolean, updatedAt: string) => ({ englishChoice: { enabled, updatedAt } });
+
+  it('keeps the latest choice whichever device made it', () => {
+    const off = makeState([makeProfile(choice(false, '2026-12-28T12:00:00.000Z'))]);
+    const on = makeState([makeProfile(choice(true, '2026-12-28T10:00:00.000Z'))]);
+    expect(mergePersistedStates(on, off).profiles[0].englishChoice?.enabled).toBe(false);
+    expect(mergePersistedStates(off, on).profiles[0].englishChoice?.enabled).toBe(false);
+  });
+
+  it('survives a progress reset', () => {
+    const profile = makeProfile(choice(false, '2026-12-28T12:00:00.000Z'));
+    expect(resetProfileProgress(profile).englishChoice?.enabled).toBe(false);
+  });
+});

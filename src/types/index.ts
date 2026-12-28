@@ -216,8 +216,16 @@ export interface Profile {
   dailyActivity: Record<string, DailyActivity>;
   lastDiagnostic?: DiagnosticReport;
   phraseProgress?: Record<string, PhraseProgress>;
+  /** Whether the English tab is shown. Missing = never asked, so it stays visible. */
+  englishChoice?: EnglishChoice;
   /** When progress was last reset. Older progress from other devices is ignored. */
   resetAt?: string;
+}
+
+export interface EnglishChoice {
+  enabled: boolean;
+  /** The latest choice wins when two devices disagree */
+  updatedAt: string;
 }
 
 export interface AppSettings {

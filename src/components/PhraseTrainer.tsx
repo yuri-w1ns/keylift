@@ -20,6 +20,8 @@ interface PhraseTrainerProps {
   steps: PhraseStep[];
   disableCapture?: boolean;
   onAgain: () => void;
+  /** Set when the phrases are a part of a longer session: replaces "Ещё" */
+  onContinue?: () => void;
   onExit: () => void;
 }
 
@@ -31,8 +33,10 @@ export const PhraseTrainer: React.FC<PhraseTrainerProps> = ({
   steps: initialSteps,
   disableCapture = false,
   onAgain,
+  onContinue,
   onExit,
 }) => {
+  const goOn = onContinue ?? onAgain;
   const { settings, recordSession, recordPhrase } = useApp();
   const [steps, setSteps] = useState(initialSteps);
   const [stepIdx, setStepIdx] = useState(0);
@@ -136,7 +140,7 @@ export const PhraseTrainer: React.FC<PhraseTrainerProps> = ({
       if (finished) {
         if (e.key === 'Enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) {
           e.preventDefault();
-          onAgain();
+          goOn();
         }
         return;
       }
@@ -206,7 +210,7 @@ export const PhraseTrainer: React.FC<PhraseTrainerProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [cursor, disableCapture, finished, hintAt, mode, onAgain, onExit, settings.emulateLayout, settings.soundProfile, stepDone, text]);
+  }, [cursor, disableCapture, finished, goOn, hintAt, mode, onExit, settings.emulateLayout, settings.soundProfile, stepDone, text]);
 
   if (!step) {
     const all = [...new Map(steps.map((s) => [s.phrase.id, s.phrase])).values()];
@@ -236,8 +240,8 @@ export const PhraseTrainer: React.FC<PhraseTrainerProps> = ({
               <span>К темам</span>
               <kbd className="btn-kbd">Esc</kbd>
             </button>
-            <button type="button" className="btn-primary" onClick={onAgain}>
-              <span>Ещё</span>
+            <button type="button" className="btn-primary" onClick={goOn}>
+              <span>{onContinue ? 'Дальше' : 'Ещё'}</span>
               <kbd className="btn-kbd">Enter</kbd>
             </button>
           </div>

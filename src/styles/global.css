@@ -65,6 +65,9 @@ select:focus-visible {
 }
 
 .app-shell {
+  /* Full window width, scrollbar included: pages with and without a scrollbar
+     share the same centre, so the header does not jump between tabs */
+  width: 100vw;
   min-height: 100vh;
   display: flex;
   flex-direction: column;

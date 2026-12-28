@@ -3,13 +3,14 @@ import React, { useState } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { BootLoader } from './components/BootLoader';
 import { CurriculumView } from './components/CurriculumView';
+import { DailyDone } from './components/DailyDone';
 import { DiagnosticView } from './components/DiagnosticView';
 import { EnglishView } from './components/EnglishView';
 import { Header } from './components/Header';
-import { OnboardingModal } from './components/OnboardingModal';
 import { ProfileModal } from './components/ProfileModal';
 import { ProfileView } from './components/ProfileView';
 import { TypingStage } from './components/TypingStage';
+import { WelcomeWizard } from './components/WelcomeWizard';
 import { AppProvider, useApp } from './store/AppContext';
 
 const ViewShell: React.FC = () => {
@@ -20,6 +21,7 @@ const ViewShell: React.FC = () => {
     activeLesson,
     showBootLoader,
     showOnboarding,
+    daily,
     finishBootLoader,
     createProfile,
     updateProfile,
@@ -31,7 +33,7 @@ const ViewShell: React.FC = () => {
   const [profileModal, setProfileModal] = useState<'create' | 'edit' | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
-  const modalOpen = showBootLoader || showOnboarding || profileModal !== null || authModalOpen;
+  const modalOpen = showBootLoader || showOnboarding || profileModal !== null || authModalOpen || Boolean(daily?.finished);
 
   return (
     <div className="app-shell">
@@ -119,8 +121,10 @@ const ViewShell: React.FC = () => {
       </main>
 
       <AnimatePresence>
-        {!showBootLoader && showOnboarding && <OnboardingModal />}
+        {!showBootLoader && showOnboarding && <WelcomeWizard />}
       </AnimatePresence>
+
+      <AnimatePresence>{daily?.finished && <DailyDone />}</AnimatePresence>
 
       <AnimatePresence>
         {profileModal === 'create' && (
