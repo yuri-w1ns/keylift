@@ -1611,6 +1611,12 @@
   }
 }
 
+@media (max-width: 480px) {
+  .brand-wordmark {
+    display: none;
+  }
+}
+
 /* Sound Profile Popover, Coach Tip, & QuickPause Preferences */
 .sound-dropdown {
   width: 204px;
@@ -2328,5 +2334,344 @@
     font-size: 0.88rem;
     line-height: 1.45;
     text-align: center;
+  }
+}
+
+/* English by typing: topic list */
+.phrase-packs {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.phrase-pack {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 16px 20px;
+  text-align: left;
+  color: var(--ink-muted);
+  transition: background-color 0.14s ease;
+}
+
+.phrase-pack + .phrase-pack {
+  border-top: 1px solid var(--border-hairline);
+}
+
+.phrase-pack:hover:not(:disabled) {
+  background: var(--bg-surface);
+}
+
+.phrase-pack:focus-visible {
+  outline-offset: -2px;
+}
+
+.phrase-pack:disabled {
+  cursor: default;
+}
+
+.phrase-pack:disabled svg {
+  visibility: hidden;
+}
+
+.phrase-pack__main,
+.phrase-pack__side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.phrase-pack__main {
+  flex: 1;
+}
+
+.phrase-pack__title {
+  font-size: 0.98rem;
+  font-weight: 540;
+  color: var(--ink-primary);
+}
+
+.phrase-pack__desc,
+.phrase-pack__side {
+  font-size: 0.82rem;
+}
+
+.phrase-pack__side {
+  text-align: right;
+}
+
+/* English by typing: trainer */
+.phrase-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+.phrase-stage__top {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 0.92rem;
+  color: var(--ink-muted);
+}
+
+.phrase-stage__ru {
+  font-size: 1.15rem;
+  color: var(--ink-body);
+  text-align: center;
+}
+
+.phrase-stage__en {
+  min-height: 3.2em;
+  font-family: var(--font-mono);
+  font-size: clamp(1.4rem, 2.35vw, 1.98rem);
+  line-height: 1.6;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.phrase-word {
+  display: inline-block;
+  white-space: pre;
+}
+
+.phrase-char {
+  color: var(--ink-muted);
+}
+
+.phrase-char.is-done {
+  color: var(--ink-primary);
+}
+
+.phrase-char.is-current {
+  box-shadow: inset 0 -2.5px 0 var(--caret-color);
+}
+
+.phrase-char.is-wrong {
+  color: var(--status-error);
+  background: var(--status-error-bg);
+}
+
+.phrase-stage__actions,
+.phrase-result__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.phrase-stage__actions kbd {
+  font-family: inherit;
+  font-size: 0.72rem;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+}
+
+.phrase-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 560px;
+}
+
+.phrase-result__meta {
+  color: var(--ink-muted);
+}
+
+.phrase-result__label {
+  margin-top: 12px;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+.phrase-list {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phrase-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.phrase-list li span:last-child {
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+.phrase-result__actions {
+  margin-top: 14px;
+}
+
+/* Lesson result: two numbers and one line, everything else under "Подробности" */
+.result-card {
+  outline: none;
+  max-width: 480px;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.result-card__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 32px 28px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.result-card__title {
+  margin-top: 14px;
+  font-size: 1.3rem;
+}
+
+.result-numbers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  width: 100%;
+  margin: 26px 0 20px;
+}
+
+.result-number {
+  font-size: 3.2rem;
+  font-weight: 560;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
+.result-number--low {
+  color: var(--zone-ring-ink);
+}
+
+.result-number__label {
+  margin-top: 8px;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.result-card__tip {
+  margin-bottom: 12px;
+  font-size: 0.95rem;
+  text-wrap: balance;
+}
+
+.result-details {
+  flex-shrink: 0;
+  width: 100%;
+  overflow: hidden;
+  text-align: left;
+}
+
+.result-details__inner {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 18px 0 8px;
+}
+
+.result-details__inner > .btn-secondary {
+  align-self: center;
+}
+
+.result-details__head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.result-facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+  text-align: center;
+}
+
+.result-facts dt {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.result-facts dd {
+  margin: 2px 0 0;
+  font-size: 1.05rem;
+  font-weight: 560;
+  color: var(--ink-primary);
+}
+
+.result-weak-meta {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.result-card__actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px 28px 24px;
+}
+
+/* "10 minutes for today" */
+.stage-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.daily-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--zone-index-bg);
+  color: var(--zone-index-ink);
+  font-size: 0.84rem;
+  font-weight: 540;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+button.daily-pill:hover {
+  background: var(--zone-index-border);
+}
+
+.daily-pill--active {
+  padding-right: 8px;
+}
+
+.daily-pill--active button {
+  display: inline-flex;
+  padding: 4px;
+}
+
+@media (max-width: 640px) {
+  .stage-context-row {
+    flex-wrap: wrap;
   }
 }

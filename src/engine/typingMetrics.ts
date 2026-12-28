@@ -402,6 +402,18 @@ export function evaluateDiagnostic(analysis: SessionAnalysis, lang: Language): D
   };
 }
 
+/** One short line for the result screen. The full advice is in the details. */
+export function buildShortTip(analysis: SessionAnalysis, passed: boolean): string {
+  const key = analysis.weakKeys.find((k) => k.errorRate > 0)?.key.toUpperCase();
+  if (!passed) {
+    return key
+      ? `Нужно ${MIN_PASS_ACCURACY}% точности. Попробуйте медленнее, особенно на «${key}».`
+      : `Нужно ${MIN_PASS_ACCURACY}% точности. Попробуйте чуть медленнее.`;
+  }
+  if (analysis.errors === 0) return 'Ни одной ошибки. Отличная работа!';
+  return key ? `Хорошо! Чаще всего мешала «${key}».` : 'Хорошо! Можно идти дальше.';
+}
+
 export function buildSessionCoachTip(
   analysis: SessionAnalysis,
   _lesson: Lesson,

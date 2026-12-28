@@ -3,7 +3,16 @@ import { getAllLessons, getLearnedLetters, getNextCourseLesson } from '../data/c
 import { CODE_PRACTICE_SNIPPETS, FREE_SPRINT_TEXTS_EN } from '../data/curriculumEn';
 import { FREE_SPRINT_TEXTS_RU } from '../data/curriculumRu';
 import { generateDemoHistory } from '../data/demoHistory';
+import { ALL_PHRASES } from '../data/phrases';
 import { buildAdaptiveDrill } from '../engine/adaptiveDrill';
+import {
+  addDailyStep,
+  type DailySession,
+  dailyStepOf,
+  NEW_DAILY_SESSION,
+  nextDailyStep,
+} from '../engine/dailySession';
+import { buildPhraseSteps, reviewPhrase } from '../engine/phrases';
 import { playKeyClick } from '../engine/soundEngine';
 import {
   getRankedWeakBigrams,
@@ -21,6 +30,7 @@ import type {
   BigramAggregate,
   DailyActivity,
   DiagnosticReport,
+  EnglishChoice,
   ErrorMode,
   GuideLevel,
   KeyAggregate,
@@ -128,6 +138,14 @@ function normalizeProfile(p: Profile): Profile {
     levelByLang,
     diagnosticByLang,
   };
+}
+
+function isEnglishEnabled(profile: Profile): boolean {
+  return profile.englishChoice?.enabled ?? true;
+}
+
+function makeEnglishChoice(enabled: boolean): EnglishChoice {
+  return { enabled, updatedAt: new Date().toISOString() };
 }
 
 function normalizeState(state: PersistedState): PersistedState {
@@ -273,9 +291,15 @@ export interface CreateProfileInput {
   level: SkillLevel;
   accentColor: string;
   dailyGoalMinutes: number;
+  englishEnabled: boolean;
 }
 
 interface AppContextValue {
+  daily: DailySession | null;
+  startDaily: () => void;
+  continueDaily: () => void;
+  stopDaily: () => void;
+  englishEnabled: boolean;
   profiles: Profile[];
   activeProfile: Profile;
   settings: AppSettings;
@@ -301,6 +325,7 @@ interface AppContextValue {
   goToNextLesson: () => void;
   switchLanguage: (lang: Language) => void;
   switchProfile: (profileId: string) => void;
+  setEnglishEnabled: (enabled: boolean) => void;
   createProfile: (input: CreateProfileInput) => Profile;
   updateProfile: (profileId: string, patch: Partial<CreateProfileInput>) => void;
   deleteProfile: (profileId: string) => void;
@@ -314,6 +339,7 @@ interface AppContextValue {
   toggleTheme: () => void;
   toggleSpeedUnit: () => void;
   recordSession: (lesson: Lesson, analysis: SessionAnalysis) => void;
+  recordPhrase: (phraseId: string, passed: boolean) => void;
   recordDiagnostic: (report: DiagnosticReport) => void;
   loadDemoHistoryForActiveProfile: () => void;
   clearActiveProfileHistory: () => Promise<{ ok: boolean; error?: string }>;
@@ -340,6 +366,7 @@ const APP_BASE = '/app';
 const VIEW_PATHS: Record<AppView, string> = {
   train: APP_BASE,
   levels: `${APP_BASE}/levels`,
+  english: `${APP_BASE}/english`,
   diagnostic: `${APP_BASE}/diagnostic`,
   profile: `${APP_BASE}/profile`,
 };
@@ -371,6 +398,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [showOnboarding, setShowOnboarding] = useState<boolean>(
     () => !persisted.settings.onboardingCompleted
   );
+  const [daily, setDaily] = useState<DailySession | null>(null);
+  const dailyStepStartedAtRef = useRef(0);
   const [isZenMode, setIsZenMode] = useState<boolean>(false);
   const [activeLesson, setActiveLesson] = useState<Lesson>(() =>
     getResumeLesson(activeProfile)
@@ -765,6 +794,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   }, []);
 
+  const setEnglishEnabled = useCallback((enabled: boolean) => {
+    setPersisted((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((p) =>
+        p.id === prev.activeProfileId ? { ...p, englishChoice: makeEnglishChoice(enabled) } : p
+      ),
+    }));
+  }, []);
+
   const switchLanguage = useCallback((lang: Language) => {
     setIsZenMode(false);
     setPersisted((prev) => {
@@ -792,6 +830,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const switchProfile = useCallback((profileId: string) => {
     setIsZenMode(false);
+    setDaily(null);
     setPersisted((prev) => {
       const target = prev.profiles.find((p) => p.id === profileId);
       if (!target) return prev;
@@ -1002,8 +1041,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [activeProfile, activeLesson.id, startFreeSprint]);
 
+  const openDailyStep = useCallback(
+    (session: DailySession) => {
+      const lang = activeProfile.language;
+      const keys = activeProfile.keyMetricsByLang?.[lang] ?? activeProfile.keyMetrics;
+      const step = nextDailyStep(session, {
+        weakSpots: getRankedWeakKeys(keys, 8).length >= 2,
+        phrases:
+          isEnglishEnabled(activeProfile) &&
+          buildPhraseSteps(ALL_PHRASES, activeProfile.phraseProgress ?? {}, new Date()).length > 0,
+      });
+      dailyStepStartedAtRef.current = Date.now();
+      setDaily({ ...session, current: step, finished: step === null });
+
+      if (step === 'phrases') {
+        setActiveView('english');
+        return;
+      }
+      setActiveView('train');
+      if (step === 'drill') {
+        startAdaptivePractice();
+        return;
+      }
+      const next = getNextCourseLesson(activeProfile, lang);
+      if (next && next.id !== activeLesson.id) setActiveLesson(next);
+      // The lesson on the screen is already finished, so it can't be opened again
+      else if (session.done.length > 0) goToNextLesson();
+    },
+    [activeLesson.id, activeProfile, goToNextLesson, setActiveView, startAdaptivePractice]
+  );
+
+  const startDaily = useCallback(() => openDailyStep(NEW_DAILY_SESSION), [openDailyStep]);
+
+  const continueDaily = useCallback(() => {
+    if (daily) openDailyStep(daily);
+  }, [daily, openDailyStep]);
+
+  const stopDaily = useCallback(() => setDaily(null), []);
+
   const createProfile = useCallback((input: CreateProfileInput): Profile => {
-    const newProfile = makeStarterProfile({
+    const starter = makeStarterProfile({
       id: `profile-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: input.name.trim() || 'Новый профиль',
       language: input.language,
@@ -1011,6 +1088,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       accentColor: input.accentColor,
       dailyGoalMinutes: input.dailyGoalMinutes,
     });
+    const newProfile: Profile = {
+      ...starter,
+      englishChoice: makeEnglishChoice(input.englishEnabled),
+    };
 
     setPersisted((prev) => ({
       ...prev,
@@ -1039,6 +1120,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           },
           accentColor: patch.accentColor ?? norm.accentColor,
           dailyGoalMinutes: patch.dailyGoalMinutes ?? norm.dailyGoalMinutes,
+          // An unchanged value must not look like a newer choice to other devices
+          ...(patch.englishEnabled !== undefined && patch.englishEnabled !== isEnglishEnabled(norm)
+            ? { englishChoice: makeEnglishChoice(patch.englishEnabled) }
+            : {}),
         };
       });
       return { ...prev, profiles: updated };
@@ -1158,6 +1243,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const recordSession = useCallback((lesson: Lesson, analysis: SessionAnalysis) => {
+    const stepWallMs = Date.now() - dailyStepStartedAtRef.current;
+    dailyStepStartedAtRef.current = Date.now();
+    setDaily((prev) =>
+      prev && addDailyStep(prev, dailyStepOf(lesson.stepKind), stepWallMs, analysis.elapsedMs)
+    );
     const todayKey = formatLocalDate(new Date());
     const logEntry: SessionLog = {
       id: `sess-${Date.now()}`,
@@ -1245,6 +1335,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           dailyActivity: nextDaily,
         };
       }),
+    }));
+  }, []);
+
+  const recordPhrase = useCallback((phraseId: string, passed: boolean) => {
+    const now = new Date();
+    setPersisted((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((p) =>
+        p.id === prev.activeProfileId
+          ? {
+              ...p,
+              phraseProgress: {
+                ...p.phraseProgress,
+                [phraseId]: reviewPhrase(p.phraseProgress?.[phraseId], passed, now),
+              },
+            }
+          : p
+      ),
     }));
   }, []);
 
@@ -1418,6 +1526,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [activeProfile.dailyActivity]);
 
   const value: AppContextValue = {
+    daily,
+    startDaily,
+    continueDaily,
+    stopDaily,
+    englishEnabled: isEnglishEnabled(activeProfile),
     profiles: persisted.profiles,
     activeProfile,
     settings: persisted.settings,
@@ -1443,6 +1556,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     goToNextLesson,
     switchLanguage,
     switchProfile,
+    setEnglishEnabled,
     createProfile,
     updateProfile,
     deleteProfile,
@@ -1456,6 +1570,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toggleTheme,
     toggleSpeedUnit,
     recordSession,
+    recordPhrase,
     recordDiagnostic,
     loadDemoHistoryForActiveProfile,
     clearActiveProfileHistory,

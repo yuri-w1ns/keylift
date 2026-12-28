@@ -9,6 +9,7 @@ import {
   Plus,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Upload,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -89,6 +90,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     loadDemoHistoryForActiveProfile,
     exportActiveProfileJson,
     importProfileJson,
+    setActiveView,
+    openOnboarding,
   } = useApp();
 
   const [langFilter, setLangFilter] = useState<'all' | Language>('all');
@@ -238,6 +241,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   const handleReplaySession = (log: SessionLog) => {
+    if (log.stepKind === 'phrases') {
+      setActiveView('english');
+      return;
+    }
     const found = getAllLessons(log.language).find((l) => l.id === log.lessonId);
     if (found) {
       startLesson(found);
@@ -430,6 +437,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Edit3 size={14} />
                     <span>Настройки профиля</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  id="replay-wizard-btn"
+                  className="profile-dropdown__item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    openOnboarding();
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Sparkles size={14} />
+                    <span>Пройти знакомство заново</span>
                   </span>
                 </button>
 

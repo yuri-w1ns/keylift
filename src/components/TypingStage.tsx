@@ -1,10 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
-  ArrowRight,
   RotateCcw,
-  Sparkles,
-  Target,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -16,7 +13,6 @@ import { buildAdaptiveDrill } from '../engine/adaptiveDrill';
 import { playCompleteChime, playErrorThud, playKeyClick } from '../engine/soundEngine';
 import {
   analyzeSession,
-  buildSessionCoachTip,
   calculateAccuracy,
   calculateCpm,
   calculateWpm,
@@ -28,6 +24,8 @@ import {
 import { useApp } from '../store/AppContext';
 import type { GuideLevel, KeystrokeEvent, Lesson, SessionAnalysis } from '../types';
 import { QuickPauseModal } from './QuickPauseModal';
+import { DailyPill } from './DailyPill';
+import { SessionResult } from './SessionResult';
 import { VirtualKeyboard } from './VirtualKeyboard';
 
 interface TypingStageProps {
@@ -76,6 +74,8 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     goToNextLesson,
     startLesson,
     setActiveView,
+    daily,
+    continueDaily,
   } = useApp();
 
   const [cursorIndex, setCursorIndex] = useState(0);
@@ -517,15 +517,11 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   };
 
   const showKeyboard = isDiagnosticMode || settings.guideLevel !== 'blind';
-  const slowestBigramsText = completedAnalysis?.weakBigrams
-    .slice(0, 2)
-    .map((b) => `«${b.bigram}»`)
-    .join(', ');
   const courseStep = isCourseStep(lesson.stepKind);
   const passedGate = completedAnalysis
     ? !courseStep || completedAnalysis.accuracy >= MIN_PASS_ACCURACY
     : true;
-  const goNext = onNextLesson ?? goToNextLesson;
+  const goNext = onNextLesson ?? (daily ? continueDaily : goToNextLesson);
 
   // Result screen without the mouse: Enter does the main action, Esc opens the course
   useEffect(() => {
@@ -546,10 +542,6 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     return () => window.removeEventListener('keydown', handleResultKey);
   }, [completedAnalysis, disableCapture, goNext, isDiagnosticMode, passedGate, resetSession, setActiveView]);
 
-  const coachTip = completedAnalysis
-    ? buildSessionCoachTip(completedAnalysis, lesson, passedGate)
-    : '';
-
   return (
     <div className="typing-workspace">
       {/* Top 2px Viewport Progress Line */}
@@ -559,7 +551,10 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 
       {/* Minimal Context Line above prompt */}
       <div className={`stage-context-row ${zenHidden ? 'stage-fade--zen' : ''}`}>
-        <span className="stage-lesson-title">{lesson.title}</span>
+        <div className="stage-heading">
+          <span className="stage-lesson-title">{lesson.title}</span>
+          {!isDiagnosticMode && <DailyPill canStart={totalAttempts === 0} />}
+        </div>
 
         <div className="stage-telemetry">
           {isIdleFrozen && !pauseOpen && totalAttempts > 0 && (
@@ -790,207 +785,17 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       {/* Session Completion Modal Overlay */}
       <AnimatePresence>
         {completedAnalysis && !isDiagnosticMode && (
-          <motion.div
-            className="modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <motion.div
-              className="modal-card"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="session-result-title"
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                <div>
-                  <span
-                    className={`step-badge ${passedGate ? 'step-badge--passed' : 'step-badge--retry'}`}
-                    style={{ marginBottom: 10 }}
-                  >
-                    {passedGate ? <Sparkles size={13} /> : <AlertTriangle size={13} />}
-                    <span>
-                      {passedGate
-                        ? courseStep
-                          ? 'Урок засчитан'
-                          : 'Сессия завершена'
-                        : `Нужно ≥ ${MIN_PASS_ACCURACY}% точности для зачёта`}
-                    </span>
-                  </span>
-                  <h2 id="session-result-title" style={{ fontSize: '1.45rem' }}>{lesson.title}</h2>
-                </div>
-
-                <div className="stats-strip" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-                  <div className="stat-tile">
-                    <span className="stat-tile__label">Скорость</span>
-                    <span className="stat-tile__value">{completedAnalysis.wpm}</span>
-                    <span className="stat-tile__sub">WPM ({completedAnalysis.cpm} зн/м)</span>
-                  </div>
-                  <div className="stat-tile">
-                    <span className="stat-tile__label">Точность</span>
-                    <span className="stat-tile__value">{completedAnalysis.accuracy}%</span>
-                    <span className="stat-tile__sub">ошибок: {completedAnalysis.errors}</span>
-                  </div>
-                  <div className="stat-tile">
-                    <span className="stat-tile__label">Ритм</span>
-                    <span className="stat-tile__value">{completedAnalysis.rhythmScore}%</span>
-                    <span className="stat-tile__sub">ровность темпа</span>
-                  </div>
-                  <div className="stat-tile">
-                    <span className="stat-tile__label">Время</span>
-                    <span className="stat-tile__value">
-                      {(completedAnalysis.elapsedMs / 1000).toFixed(1)}с
-                    </span>
-                    <span className="stat-tile__sub">{completedAnalysis.totalChars} знаков</span>
-                  </div>
-                </div>
-
-                {completedAnalysis.wpmTimeline.length >= 2 && (
-                  <div className="surface-card" style={{ padding: '14px 16px' }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        fontSize: '0.78rem',
-                        color: 'var(--ink-muted)',
-                        marginBottom: 8,
-                      }}
-                    >
-                      <span>Динамика скорости внутри урока</span>
-                      <span className="tabular">
-                        {Math.min(...completedAnalysis.wpmTimeline)}–
-                        {Math.max(...completedAnalysis.wpmTimeline)} WPM
-                      </span>
-                    </div>
-                    <Sparkline values={completedAnalysis.wpmTimeline} />
-                  </div>
-                )}
-
-                {(completedAnalysis.weakBigrams.length > 0 || completedAnalysis.weakKeys.length > 0) && (
-                  <div className="two-col-grid">
-                    <div className="surface-card" style={{ padding: '14px 16px' }}>
-                      <div style={{ fontSize: '0.82rem', fontWeight: 560, marginBottom: 8, color: 'var(--ink-primary)' }}>
-                        Слабые клавиши
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {completedAnalysis.weakKeys.slice(0, 3).map((item) => (
-                          <div key={item.key} className="weak-row">
-                            <span className="weak-row__token">{item.key.toUpperCase()}</span>
-                            <span className="tabular" style={{ color: 'var(--ink-muted)', fontSize: '0.78rem' }}>
-                              {item.avgMs} мс · ош. {item.errorRate}%
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="surface-card" style={{ padding: '14px 16px' }}>
-                      <div style={{ fontSize: '0.82rem', fontWeight: 560, marginBottom: 8, color: 'var(--ink-primary)' }}>
-                        Медленные сочетания
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {completedAnalysis.weakBigrams.slice(0, 3).map((item) => (
-                          <div key={item.bigram} className="weak-row">
-                            <span className="weak-row__token">{item.bigram}</span>
-                            <span className="tabular" style={{ color: 'var(--ink-muted)', fontSize: '0.78rem' }}>
-                              {item.avgMs} мс · ош. {item.errorRate}%
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="coach-tip-bar" id="session-coach-tip">
-                  {coachTip}
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {!passedGate ? (
-                      <button type="button" className="btn-primary" onClick={resetSession}>
-                        <RotateCcw size={15} />
-                        <span>Повторить урок</span>
-                        <kbd className="btn-kbd">Enter</kbd>
-                      </button>
-                    ) : (
-                      <button type="button" className="btn-secondary" onClick={resetSession}>
-                        <RotateCcw size={15} />
-                        <span>Повторить</span>
-                      </button>
-                    )}
-                    <button type="button" className="btn-secondary" onClick={handleAdaptiveAfterRun}>
-                      <Target size={15} />
-                      <span>
-                        {slowestBigramsText ? `Отработать ${slowestBigramsText}` : 'Отработать ошибки'}
-                      </span>
-                    </button>
-                  </div>
-
-                  {!passedGate ? (
-                    <button
-                      type="button"
-                      className="btn-ghost"
-                      onClick={goNext}
-                    >
-                      <span>Всё равно дальше</span>
-                      <ArrowRight size={15} />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      onClick={goNext}
-                    >
-                      <span>Следующий шаг</span>
-                      <kbd className="btn-kbd">Enter</kbd>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
+          <SessionResult
+            lesson={lesson}
+            analysis={completedAnalysis}
+            courseStep={courseStep}
+            passed={passedGate}
+            onNext={goNext}
+            onRetry={resetSession}
+            onDrill={handleAdaptiveAfterRun}
+          />
         )}
       </AnimatePresence>
     </div>
-  );
-};
-
-const Sparkline: React.FC<{ values: number[] }> = ({ values }) => {
-  const width = 520;
-  const height = 54;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = Math.max(4, max - min);
-
-  const points = values
-    .map((val, idx) => {
-      const x = (idx / Math.max(1, values.length - 1)) * (width - 12) + 6;
-      const y = height - 8 - ((val - min) / span) * (height - 16);
-      return `${x},${y}`;
-    })
-    .join(' ');
-
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height: 54, overflow: 'visible' }}>
-      <polyline
-        fill="none"
-        stroke="var(--zone-index)"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        points={points}
-      />
-      {values.map((val, idx) => {
-        const x = (idx / Math.max(1, values.length - 1)) * (width - 12) + 6;
-        const y = height - 8 - ((val - min) / span) * (height - 16);
-        return <circle key={idx} cx={x} cy={y} r="3" fill="var(--ink-primary)" />;
-      })}
-    </svg>
   );
 };

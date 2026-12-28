@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Cloud,
   Keyboard,
+  Languages,
   Layers,
   Moon,
   Plus,
@@ -27,6 +28,7 @@ interface HeaderProps {
 const NAV_ITEMS: Array<{ id: AppView; label: string; icon: React.ComponentType<{ size?: number }> }> = [
   { id: 'train', label: 'Тренировка', icon: Keyboard },
   { id: 'levels', label: 'Уровни', icon: Layers },
+  { id: 'english', label: 'Английский', icon: Languages },
   { id: 'diagnostic', label: 'Диагностика', icon: Activity },
   { id: 'profile', label: 'Профиль', icon: User },
 ];
@@ -43,6 +45,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) 
     profiles,
     activeProfile,
     activeView,
+    englishEnabled,
     setActiveView,
     switchLanguage,
     switchProfile,
@@ -72,6 +75,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) 
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
+  // A direct link still opens the tab, so it stays visible while it is open
+  const navItems = NAV_ITEMS.filter(
+    (item) => item.id !== 'english' || englishEnabled || activeView === 'english'
+  );
+
   const hideInZen = isZenMode && activeView === 'train';
 
   return (
@@ -89,7 +97,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) 
           </button>
 
           <nav className="header-nav" aria-label="Основная навигация">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeView === item.id;
               return (
@@ -97,6 +105,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) 
                   key={item.id}
                   type="button"
                   id={`nav-${item.id}`}
+                  aria-label={item.label}
                   className={`header-nav__item ${isActive ? 'header-nav__item--active' : ''}`}
                   onClick={() => setActiveView(item.id)}
                 >

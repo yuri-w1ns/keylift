@@ -1,0 +1,291 @@
+/* First-visit wizard: one question per screen */
+.wizard {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--bg-canvas);
+  outline: none;
+}
+
+.wizard__top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 20px 24px;
+}
+
+.wizard__side {
+  min-height: 34px;
+}
+
+.wizard__side--right {
+  text-align: right;
+}
+
+.wizard__progress {
+  display: flex;
+  gap: 6px;
+}
+
+.wizard__progress span {
+  width: 28px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  transition: background-color 0.3s ease;
+}
+
+.wizard__progress .is-done {
+  background: var(--zone-index);
+}
+
+.wizard__stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 24px 72px;
+}
+
+.wizard__step {
+  width: 100%;
+  max-width: 640px;
+  /* The question stays at one height, whatever number of answers is below */
+  min-height: 316px;
+  text-align: center;
+}
+
+.wizard__step h1 {
+  font-size: clamp(1.8rem, 4.4vw, 2.6rem);
+  letter-spacing: -0.035em;
+}
+
+.wizard__step p {
+  margin: 14px auto 0;
+  max-width: 460px;
+  text-wrap: balance;
+  font-size: 1.05rem;
+  color: var(--ink-muted);
+}
+
+.wizard__cta {
+  height: 52px;
+  margin-top: 34px;
+  padding: 0 30px;
+  font-size: 1.02rem;
+}
+
+.wizard__choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.wizard-choice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  text-align: left;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.wizard-choice:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
+}
+
+.wizard-choice.is-selected {
+  border-color: var(--zone-index);
+  box-shadow: 0 0 0 1px var(--zone-index);
+}
+
+.wizard-choice__key {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 46px;
+  border-radius: 12px;
+  background: var(--key-bg);
+  box-shadow: 0 4px 0 var(--key-pressed-bg);
+  color: var(--key-ink);
+  font-size: 1.05rem;
+  font-weight: 560;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+}
+
+.wizard-choice:active .wizard-choice__key,
+.wizard-choice.is-selected .wizard-choice__key {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--zone-index-lip);
+  background: var(--zone-index-bg);
+  color: var(--zone-index-ink);
+}
+
+.wizard-choice__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.wizard-choice__title {
+  font-size: 1rem;
+  font-weight: 540;
+  color: var(--ink-primary);
+}
+
+.wizard-choice__hint {
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.wizard-choice__num {
+  align-self: flex-start;
+  font-family: inherit;
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.key-word {
+  height: 82px;
+  margin-bottom: 44px;
+}
+
+.key-word__row {
+  display: flex;
+  gap: 9px;
+}
+
+.key-cap {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 15px;
+  font-size: 1.55rem;
+  font-weight: 600;
+}
+
+.key-cap--index {
+  background: var(--zone-index-bg);
+  box-shadow: 0 7px 0 var(--zone-index-lip);
+  color: var(--zone-index-ink);
+}
+
+.key-cap--pinky {
+  background: var(--zone-pinky-bg);
+  box-shadow: 0 7px 0 var(--zone-pinky-lip);
+  color: var(--zone-pinky-ink);
+}
+
+.key-cap--ring {
+  background: var(--zone-ring-bg);
+  box-shadow: 0 7px 0 var(--zone-ring-lip);
+  color: var(--zone-ring-ink);
+}
+
+.key-cap--middle {
+  background: var(--zone-middle-bg);
+  box-shadow: 0 7px 0 var(--zone-middle-lip);
+  color: var(--zone-middle-ink);
+}
+
+@media (max-width: 640px) {
+  .wizard__top {
+    padding: 14px 12px;
+  }
+
+  .wizard__progress span {
+    width: 18px;
+  }
+
+  .wizard__stage {
+    justify-content: flex-start;
+    padding: 24px 18px 40px;
+  }
+
+  .wizard__choices {
+    grid-template-columns: 1fr;
+    margin-top: 24px;
+  }
+
+  .wizard-choice__num {
+    display: none;
+  }
+
+  .key-word {
+    height: 60px;
+    margin-bottom: 32px;
+  }
+
+  .key-word__row {
+    gap: 6px;
+  }
+
+  .key-cap {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    font-size: 1.1rem;
+  }
+}
+
+/* Keys of the first word: grey until typed */
+.key-cap:not([class*='key-cap--']) {
+  background: var(--key-bg);
+  box-shadow: 0 7px 0 var(--key-pressed-bg);
+  color: var(--key-sub);
+}
+
+.key-cap.is-waiting {
+  outline: 2px solid var(--zone-index);
+  outline-offset: 3px;
+  color: var(--key-ink);
+}
+
+.key-cap.is-wrong {
+  outline-color: var(--zone-pinky);
+}
+
+.wizard__keyboard {
+  display: flex;
+  justify-content: center;
+  margin: 24px 0 12px;
+}
+
+.wizard__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* Short laptop screens: the whole step fits without scrolling */
+@media (min-width: 641px) and (max-height: 720px) {
+  .wizard__top {
+    padding: 12px 24px;
+  }
+
+  .wizard__stage {
+    padding: 4px 24px 16px;
+  }
+
+  .key-word {
+    margin-bottom: 20px;
+  }
+
+  .wizard__keyboard {
+    margin: 16px 0 8px;
+  }
+}

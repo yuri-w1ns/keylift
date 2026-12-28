@@ -1,4 +1,5 @@
 import type { User } from '@supabase/supabase-js';
+import { mergePhraseProgress } from '../engine/phrases';
 import { formatLocalDate } from '../lib/localDate';
 import { isCloudConfigured, supabase } from '../lib/supabaseClient';
 import type {
@@ -80,6 +81,7 @@ export function resetProfileProgress(
     level: 'zero',
     accentColor: profile.accentColor,
     dailyGoalMinutes: profile.dailyGoalMinutes,
+    ...(profile.englishChoice ? { englishChoice: profile.englishChoice } : {}),
     createdAt: profile.createdAt,
     totalTimeMs: 0,
     totalChars: 0,
@@ -300,6 +302,10 @@ export function mergeProfiles(localInput: Profile, remoteInput: Profile): Profil
         en: local.levelByLang?.en ?? remote.levelByLang?.en ?? 'beginner',
       };
 
+  const englishChoice = [local.englishChoice, remote.englishChoice]
+    .filter((c) => c !== undefined)
+    .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0];
+
   const createdAt =
     new Date(remote.createdAt).getTime() < new Date(local.createdAt).getTime()
       ? remote.createdAt
@@ -329,6 +335,10 @@ export function mergeProfiles(localInput: Profile, remoteInput: Profile): Profil
     ...(diagnosticByLang[activeLang] ? { lastDiagnostic: diagnosticByLang[activeLang] } : {}),
     sessionLogs: mergedLogs,
     dailyActivity,
+    ...(local.phraseProgress || remote.phraseProgress
+      ? { phraseProgress: mergePhraseProgress(local.phraseProgress, remote.phraseProgress) }
+      : {}),
+    ...(englishChoice ? { englishChoice } : {}),
     ...(resetAt ? { resetAt } : {}),
   };
 }
