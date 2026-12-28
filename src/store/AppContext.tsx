@@ -1,11 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CODE_PRACTICE_SNIPPETS,
-  CURRICULUM_EN,
-  FREE_SPRINT_TEXTS_EN,
-  getAllLessonsEn,
-} from '../data/curriculumEn';
-import { CURRICULUM_RU, FREE_SPRINT_TEXTS_RU, getAllLessonsRu } from '../data/curriculumRu';
+import { getAllLessons, getNextCourseLesson } from '../data/course';
+import { CODE_PRACTICE_SNIPPETS, FREE_SPRINT_TEXTS_EN } from '../data/curriculumEn';
+import { FREE_SPRINT_TEXTS_RU } from '../data/curriculumRu';
 import { generateDemoHistory } from '../data/demoHistory';
 import { buildAdaptiveDrill } from '../engine/adaptiveDrill';
 import { playKeyClick } from '../engine/soundEngine';
@@ -17,6 +13,7 @@ import {
   mergeKeyMetrics,
   MIN_PASS_ACCURACY,
 } from '../engine/typingMetrics';
+import { formatLocalDate } from '../lib/localDate';
 import { isCloudConfigured, supabase } from '../lib/supabaseClient';
 import type {
   AppSettings,
@@ -29,7 +26,6 @@ import type {
   KeyAggregate,
   Language,
   Lesson,
-  Module,
   PersistedState,
   Profile,
   SessionAnalysis,
@@ -41,41 +37,19 @@ import {
   type CloudSyncStatus,
   type CloudUser,
   extractCloudUser,
-  fetchCloudState,
+  adoptGuestState,
   mergePersistedStates,
-  pushCloudState,
   resetProfileProgress,
+  supabaseStore,
+  syncState,
 } from './cloudSync';
+import { dropStash, loadOwner, readStash, saveOwner, stashState } from './localAccount';
 import { storageAdapter } from './storageAdapter';
 
-function formatLocalDate(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-export function getCurriculum(lang: Language): Module[] {
-  return lang === 'ru' ? CURRICULUM_RU : CURRICULUM_EN;
-}
-
-export function getAllLessons(lang: Language): Lesson[] {
-  return lang === 'ru' ? getAllLessonsRu() : getAllLessonsEn();
-}
-
-export function findLessonById(lessonId: string): Lesson | null {
-  return (
-    getAllLessonsRu().find((l) => l.id === lessonId) ??
-    getAllLessonsEn().find((l) => l.id === lessonId) ??
-    null
-  );
-}
-
-export function getRecommendedLessonForLevel(lang: Language, level: SkillLevel): Lesson {
-  const modules = getCurriculum(lang);
-  if (level === 'zero') return modules[0].lessons[0];
-  if (level === 'beginner') return modules[5].lessons[0];
-  return modules[13].lessons[0];
+/** Lesson to open for a profile: where the course was left, or the last one if it is finished. */
+function getResumeLesson(profile: Profile): Lesson {
+  const all = getAllLessons(profile.language);
+  return getNextCourseLesson(profile, profile.language) ?? all[all.length - 1];
 }
 
 function makeStarterProfile(params: {
@@ -154,6 +128,10 @@ function normalizeProfile(p: Profile): Profile {
     levelByLang,
     diagnosticByLang,
   };
+}
+
+function normalizeState(state: PersistedState): PersistedState {
+  return { ...state, profiles: state.profiles.map(normalizeProfile) };
 }
 
 function mergeDailyActivities(
@@ -357,6 +335,26 @@ interface AppContextValue {
   syncCloudNow: () => Promise<void>;
 }
 
+
+const APP_BASE = '/app';
+const VIEW_PATHS: Record<AppView, string> = {
+  train: APP_BASE,
+  levels: `${APP_BASE}/levels`,
+  diagnostic: `${APP_BASE}/diagnostic`,
+  profile: `${APP_BASE}/profile`,
+};
+
+function pathForView(view: AppView): string {
+  return VIEW_PATHS[view];
+}
+
+function viewFromPath(): AppView {
+  if (typeof window === 'undefined') return 'train';
+  const path = window.location.pathname.replace(/\/+$/, '');
+  const match = (Object.keys(VIEW_PATHS) as AppView[]).find((v) => VIEW_PATHS[v] === path);
+  return match ?? 'train';
+}
+
 const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -368,14 +366,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   }, [persisted.profiles, persisted.activeProfileId]);
 
-  const [activeView, setActiveViewState] = useState<AppView>('train');
+  const [activeView, setActiveViewState] = useState<AppView>(() => viewFromPath());
   const [showBootLoader, setShowBootLoader] = useState<boolean>(true);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(
     () => !persisted.settings.onboardingCompleted
   );
   const [isZenMode, setIsZenMode] = useState<boolean>(false);
   const [activeLesson, setActiveLesson] = useState<Lesson>(() =>
-    getRecommendedLessonForLevel(activeProfile.language, activeProfile.level)
+    getResumeLesson(activeProfile)
   );
 
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
@@ -389,66 +387,142 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const hydratedUserIdRef = useRef<string | null>(null);
   const hydratingUserIdRef = useRef<string | null>(null);
   const skipNextPushRef = useRef<boolean>(false);
+  const currentUserIdRef = useRef<string | null>(null);
+  const cloudVersionRef = useRef<string | null>(null);
+  const syncQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  // Does the progress in this tab belong to an account (and not to a guest)?
+  const ownedRef = useRef<boolean>(loadOwner() !== null);
+  const isTypingRef = useRef<boolean>(false);
+  const activeLessonIdRef = useRef<string>(activeLesson.id);
+  const autoLessonIdRef = useRef<string>(activeLesson.id);
 
   useEffect(() => {
     persistedRef.current = persisted;
     storageAdapter.saveState(persisted);
   }, [persisted]);
 
-  const hydrateAndMergeCloud = useCallback(async (user: CloudUser) => {
-    if (!supabase) return;
-    if (hydratingUserIdRef.current === user.id) return;
+  useEffect(() => {
+    isTypingRef.current = isZenMode;
+    activeLessonIdRef.current = activeLesson.id;
+  }, [isZenMode, activeLesson.id]);
 
-    hydratingUserIdRef.current = user.id;
-    setCloudSyncStatus('syncing');
-    setCloudSyncError(null);
-
-    try {
-      const remote = await fetchCloudState(user.id);
-      let stateToPush = persistedRef.current;
-
-      if (remote) {
-        const mergedRaw = mergePersistedStates(persistedRef.current, remote);
-        const normalizedMerged: PersistedState = {
-          ...mergedRaw,
-          profiles: mergedRaw.profiles.map(normalizeProfile),
-        };
-        stateToPush = normalizedMerged;
-        skipNextPushRef.current = true;
-        persistedRef.current = normalizedMerged;
-        setPersisted(normalizedMerged);
-
-        if (normalizedMerged.settings.onboardingCompleted) {
-          setShowOnboarding(false);
-        }
-        const nextActive =
-          normalizedMerged.profiles.find((p) => p.id === normalizedMerged.activeProfileId) ??
-          normalizedMerged.profiles[0];
-        if (nextActive) {
-          setActiveLesson(getRecommendedLessonForLevel(nextActive.language, nextActive.level));
-        }
-      }
-
-      const pushRes = await pushCloudState(user.id, stateToPush);
-      if (!pushRes.ok) {
-        setCloudSyncStatus('error');
-        setCloudSyncError(pushRes.error ?? 'Не удалось сохранить прогресс в облако.');
-      } else {
-        hydratedUserIdRef.current = user.id;
-        setCloudSyncStatus('synced');
-        setLastSyncedAt(new Date().toISOString());
-      }
-    } catch (err) {
-      setCloudSyncStatus('error');
-      setCloudSyncError(
-        err instanceof Error ? err.message : 'Ошибка загрузки облачного прогресса.'
-      );
-    } finally {
-      if (hydratingUserIdRef.current === user.id) {
-        hydratingUserIdRef.current = null;
-      }
-    }
+  const replaceState = useCallback((next: PersistedState) => {
+    persistedRef.current = next;
+    setPersisted(next);
   }, []);
+
+  const openResumeLesson = useCallback((state: PersistedState) => {
+    const active =
+      state.profiles.find((p) => p.id === state.activeProfileId) ?? state.profiles[0];
+    if (!active) return;
+    const lesson = getResumeLesson(active);
+    autoLessonIdRef.current = lesson.id;
+    setActiveLesson(lesson);
+  }, []);
+
+  /** Empties the device after sign-out, so the next person starts clean. Settings stay. */
+  const resetToGuest = useCallback(() => {
+    ownedRef.current = false;
+    const next = { ...createInitialPersistedState(), settings: persistedRef.current.settings };
+    replaceState(next);
+    openResumeLesson(next);
+  }, [openResumeLesson, replaceState]);
+
+  /** Saves to the cloud one request at a time, mixing in what other devices saved. */
+  const runSync = useCallback(
+    (userId: string, isGuestState = false): Promise<{ ok: boolean; error?: string }> => {
+      const job = syncQueueRef.current.then(async () => {
+        if (currentUserIdRef.current !== userId) return { ok: false };
+        setCloudSyncStatus('syncing');
+        setCloudSyncError(null);
+        try {
+          const sent = persistedRef.current;
+          const result = await syncState(supabaseStore, userId, sent, {
+            knownVersion: cloudVersionRef.current,
+            isGuestState,
+          });
+          if (currentUserIdRef.current !== userId) return { ok: false };
+
+          cloudVersionRef.current = result.version;
+          hydratedUserIdRef.current = userId;
+          if (result.merged) {
+            const normalized = normalizeState(result.state);
+            const unchanged = persistedRef.current === sent;
+            skipNextPushRef.current = unchanged;
+            replaceState(
+              unchanged
+                ? normalized
+                : normalizeState(mergePersistedStates(persistedRef.current, normalized))
+            );
+          }
+          setCloudSyncStatus('synced');
+          setLastSyncedAt(new Date().toISOString());
+          return { ok: true };
+        } catch (err) {
+          const error =
+            err instanceof Error ? err.message : 'Не удалось сохранить прогресс в облако.';
+          if (currentUserIdRef.current === userId) {
+            setCloudSyncStatus('error');
+            setCloudSyncError(error);
+          }
+          return { ok: false, error };
+        }
+      });
+      syncQueueRef.current = job;
+      return job;
+    },
+    [replaceState]
+  );
+
+  const hydrateAndMergeCloud = useCallback(
+    async (user: CloudUser): Promise<{ ok: boolean; error?: string }> => {
+      if (hydratingUserIdRef.current === user.id) return { ok: false };
+      hydratingUserIdRef.current = user.id;
+      currentUserIdRef.current = user.id;
+      cloudVersionRef.current = null;
+
+      const owner = loadOwner();
+      const stash = readStash(user.id);
+      let local = persistedRef.current;
+      let isGuestState = owner === null;
+
+      if (owner !== null && owner !== user.id) {
+        // This device holds another account's progress: put it aside, never merge it
+        stashState(owner, local);
+        local = { ...createInitialPersistedState(), settings: local.settings };
+      }
+      if (stash) {
+        const base = isGuestState ? adoptGuestState(local, stash) : local;
+        local = normalizeState(mergePersistedStates(base, stash));
+        isGuestState = false;
+      }
+      if (local !== persistedRef.current) {
+        replaceState(local);
+        openResumeLesson(local);
+      }
+      if (!isGuestState) {
+        saveOwner(user.id);
+        ownedRef.current = true;
+      }
+
+      const result = await runSync(user.id, isGuestState);
+      if (hydratingUserIdRef.current === user.id) hydratingUserIdRef.current = null;
+      if (currentUserIdRef.current !== user.id) return result;
+
+      if (result.ok) {
+        saveOwner(user.id);
+        ownedRef.current = true;
+        dropStash(user.id);
+        if (persistedRef.current.settings.onboardingCompleted) setShowOnboarding(false);
+        // Do not pull the lesson away from someone who picked it or is already typing
+        if (!isTypingRef.current && activeLessonIdRef.current === autoLessonIdRef.current) {
+          openResumeLesson(persistedRef.current);
+        }
+      }
+      return result;
+    },
+    [openResumeLesson, replaceState, runSync]
+  );
 
   useEffect(() => {
     if (!supabase) return;
@@ -473,7 +547,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (session?.user) {
         const mapped = extractCloudUser(session.user);
@@ -483,11 +557,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       } else {
         setCloudUser(null);
+        currentUserIdRef.current = null;
         hydratedUserIdRef.current = null;
         hydratingUserIdRef.current = null;
+        cloudVersionRef.current = null;
         setCloudSyncStatus('local');
         setLastSyncedAt(null);
         setCloudSyncError(null);
+        // "Sign out" was pressed here or in another tab. An expired session keeps its owner,
+        // so its progress stays on screen until the same person signs in again.
+        if (event === 'SIGNED_OUT' && ownedRef.current && loadOwner() === null) {
+          resetToGuest();
+        }
       }
     });
 
@@ -495,7 +576,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, [hydrateAndMergeCloud]);
+  }, [hydrateAndMergeCloud, resetToGuest]);
 
   // Debounced auto-push to Supabase when signed in & already hydrated
   useEffect(() => {
@@ -506,21 +587,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const timerId = window.setTimeout(() => {
-      setCloudSyncStatus('syncing');
-      void pushCloudState(cloudUser.id, persisted).then((res) => {
-        if (!res.ok) {
-          setCloudSyncStatus('error');
-          setCloudSyncError(res.error ?? 'Не удалось синхронизировать изменения.');
-        } else {
-          setCloudSyncStatus('synced');
-          setCloudSyncError(null);
-          setLastSyncedAt(new Date().toISOString());
-        }
-      });
+      void runSync(cloudUser.id);
     }, 1400);
 
     return () => window.clearTimeout(timerId);
-  }, [persisted, cloudUser]);
+  }, [persisted, cloudUser, runSync]);
 
   const sendEmailOtp = useCallback(async (email: string): Promise<{ ok: boolean; error?: string }> => {
     if (!supabase) {
@@ -608,20 +679,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const signOutCloud = useCallback(async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
-    setCloudUser(null);
-    hydratedUserIdRef.current = null;
-    hydratingUserIdRef.current = null;
-    setCloudSyncStatus('local');
-    setLastSyncedAt(null);
-    setCloudSyncError(null);
-  }, []);
+    if (!supabase || !cloudUser) return;
+    const userId = cloudUser.id;
+    const owned = ownedRef.current;
+
+    if (owned) {
+      const saved = hydratedUserIdRef.current === userId && (await runSync(userId)).ok;
+      if (!saved && !stashState(userId, persistedRef.current)) {
+        setCloudSyncStatus('error');
+        setCloudSyncError('Не получилось сохранить прогресс. Проверь интернет и выйди ещё раз.');
+        return;
+      }
+      saveOwner(null);
+    }
+
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) {
+      if (owned) saveOwner(userId);
+      setCloudSyncStatus('error');
+      setCloudSyncError(error.message);
+      return;
+    }
+    // The rest happens in onAuthStateChange, the same way for every open tab
+  }, [cloudUser, runSync]);
 
   const syncCloudNow = useCallback(async () => {
     if (!supabase || !cloudUser) return;
-    await hydrateAndMergeCloud(cloudUser);
-  }, [cloudUser, hydrateAndMergeCloud]);
+    if (hydratedUserIdRef.current !== cloudUser.id) {
+      await hydrateAndMergeCloud(cloudUser);
+      return;
+    }
+    cloudVersionRef.current = null; // forces a fresh read
+    await runSync(cloudUser.id);
+  }, [cloudUser, hydrateAndMergeCloud, runSync]);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -632,6 +722,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const setActiveView = useCallback((view: AppView) => {
     setIsZenMode(false);
     setActiveViewState(view);
+  }, []);
+
+  // Keep the address bar in sync with the active tab: /app, /app/levels, /app/diagnostic, /app/profile
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const target = pathForView(activeView);
+    if (window.location.pathname.replace(/\/+$/, '') !== target) {
+      window.history.pushState({ view: activeView }, '', target + window.location.search);
+    }
+  }, [activeView]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPop = () => {
+      setIsZenMode(false);
+      setActiveViewState(viewFromPath());
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
   }, []);
 
   const finishBootLoader = useCallback(() => {
@@ -666,8 +775,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const nextKeys = norm.keyMetricsByLang?.[lang] ?? {};
         const nextBigrams = norm.bigramMetricsByLang?.[lang] ?? {};
         const nextDiag = norm.diagnosticByLang?.[lang];
-        setActiveLesson(getRecommendedLessonForLevel(lang, nextLevel));
-        return {
+        const next = {
           ...norm,
           language: lang,
           level: nextLevel,
@@ -675,6 +783,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           bigramMetrics: nextBigrams,
           lastDiagnostic: nextDiag,
         };
+        setActiveLesson(getResumeLesson(next));
+        return next;
       });
       return { ...prev, profiles: updated };
     });
@@ -685,7 +795,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPersisted((prev) => {
       const target = prev.profiles.find((p) => p.id === profileId);
       if (!target) return prev;
-      setActiveLesson(getRecommendedLessonForLevel(target.language, target.level));
+      setActiveLesson(getResumeLesson(target));
       return {
         ...prev,
         activeProfileId: target.id,
@@ -722,10 +832,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
       };
     });
-    setActiveLesson(getRecommendedLessonForLevel(lang, level));
+    setActiveLesson(
+      getResumeLesson({
+        ...activeProfile,
+        language: lang,
+        level,
+        levelByLang: { ...(activeProfile.levelByLang ?? { ru: 'zero', en: 'beginner' }), [lang]: level },
+      })
+    );
     setActiveViewState('train');
     setShowOnboarding(false);
-  }, []);
+  }, [activeProfile]);
 
   const startLesson = useCallback((lesson: Lesson) => {
     setIsZenMode(false);
@@ -861,12 +978,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsZenMode(false);
     const all = getAllLessons(activeProfile.language);
     const idx = all.findIndex((l) => l.id === activeLesson.id);
-    if (idx >= 0 && idx + 1 < all.length) {
-      setActiveLesson(all[idx + 1]);
+    // After a course lesson: the one that follows it. After extra practice or the
+    // last lesson: back to where the course was left. Course finished: free practice.
+    const next =
+      idx >= 0 && idx + 1 < all.length
+        ? all[idx + 1]
+        : getNextCourseLesson(activeProfile, activeProfile.language);
+    if (next && next.id !== activeLesson.id) {
+      setActiveLesson(next);
     } else {
-      setActiveLesson(all[0]);
+      startFreeSprint();
     }
-  }, [activeProfile.language, activeLesson.id]);
+  }, [activeProfile, activeLesson.id, startFreeSprint]);
 
   const createProfile = useCallback((input: CreateProfileInput): Profile => {
     const newProfile = makeStarterProfile({
@@ -883,7 +1006,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       activeProfileId: newProfile.id,
       profiles: [...prev.profiles, newProfile],
     }));
-    setActiveLesson(getRecommendedLessonForLevel(newProfile.language, newProfile.level));
+    setActiveLesson(getResumeLesson(newProfile));
     return newProfile;
   }, []);
 
@@ -919,12 +1042,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         prev.activeProfileId === profileId ? filtered[0].id : prev.activeProfileId;
       const nextActive = filtered.find((p) => p.id === nextActiveId) ?? filtered[0];
       if (prev.activeProfileId === profileId) {
-        setActiveLesson(getRecommendedLessonForLevel(nextActive.language, nextActive.level));
+        setActiveLesson(getResumeLesson(nextActive));
       }
       return {
         ...prev,
         activeProfileId: nextActive.id,
         profiles: filtered,
+        deletedProfiles: {
+          ...prev.deletedProfiles,
+          [profileId]: new Date().toISOString(),
+        },
       };
     });
   }, []);
@@ -1111,6 +1238,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const recordDiagnostic = useCallback((report: DiagnosticReport) => {
+    const recommended = getAllLessons(report.language).find(
+      (l) => l.id === report.recommendedLessonId
+    );
+    if (recommended) setActiveLesson(recommended);
     setPersisted((prev) => ({
       ...prev,
       settings: { ...prev.settings, onboardingCompleted: true },
@@ -1207,36 +1338,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ),
     };
 
-    persistedRef.current = nextState;
-    storageAdapter.saveState(nextState);
-    if (supabase && cloudUser && hydratedUserIdRef.current === cloudUser.id) {
-      skipNextPushRef.current = true;
-    }
-    setPersisted(nextState);
+    skipNextPushRef.current =
+      cloudUser !== null && hydratedUserIdRef.current === cloudUser.id;
+    replaceState(nextState);
+    openResumeLesson(nextState);
 
-    const nextActive =
-      nextState.profiles.find((p) => p.id === nextState.activeProfileId) ??
-      nextState.profiles[0];
-    if (nextActive) {
-      setActiveLesson(getRecommendedLessonForLevel(nextActive.language, 'zero'));
-    }
-
-    if (supabase && cloudUser) {
-      setCloudSyncStatus('syncing');
-      setCloudSyncError(null);
-      const res = await pushCloudState(cloudUser.id, nextState);
-      if (!res.ok) {
-        setCloudSyncStatus('error');
-        setCloudSyncError(res.error ?? 'Не удалось сбросить прогресс в облаке.');
-        return { ok: false, error: res.error };
-      }
-      hydratedUserIdRef.current = cloudUser.id;
-      setCloudSyncStatus('synced');
-      setLastSyncedAt(new Date().toISOString());
-    }
-
-    return { ok: true };
-  }, [cloudUser]);
+    if (!supabase || !cloudUser) return { ok: true };
+    return hydratedUserIdRef.current === cloudUser.id
+      ? runSync(cloudUser.id)
+      : hydrateAndMergeCloud(cloudUser);
+  }, [cloudUser, hydrateAndMergeCloud, openResumeLesson, replaceState, runSync]);
 
   const exportActiveProfileJson = useCallback(() => {
     return JSON.stringify(activeProfile, null, 2);
@@ -1266,7 +1377,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         activeProfileId: imported.id,
         profiles: [...prev.profiles, imported],
       }));
-      setActiveLesson(getRecommendedLessonForLevel(imported.language, imported.level));
+      setActiveLesson(getResumeLesson(imported));
       return { ok: true };
     } catch {
       return { ok: false, error: 'Не удалось разобрать JSON.' };

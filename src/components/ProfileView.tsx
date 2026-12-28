@@ -12,12 +12,8 @@ import {
   Upload,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  findLessonById,
-  getAllLessons,
-  getRecommendedLessonForLevel,
-  useApp,
-} from '../store/AppContext';
+import { getAllLessons, getRecommendedLessonForLevel } from '../data/course';
+import { useApp } from '../store/AppContext';
 import type { DailyActivity, Language, SessionLog, SkillLevel } from '../types';
 import { UserAvatar } from './UserAvatar';
 
@@ -119,22 +115,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         ? activeProfile.sessionLogs
         : activeProfile.sessionLogs.filter((l) => l.language === langFilter);
 
-    const ruLessons = getAllLessons('ru');
-    const enLessons = getAllLessons('en');
-    const validIds = new Set([...ruLessons, ...enLessons].map((l) => l.id));
-    const validCompleted = activeProfile.completedLessonIds.filter((id) => validIds.has(id));
-
-    const completedCount =
-      langFilter === 'all'
-        ? validCompleted.length
-        : validCompleted.filter((id) => id.startsWith(`${langFilter}-`)).length;
-
-    const totalCourseLessons =
-      langFilter === 'all'
-        ? ruLessons.length + enLessons.length
-        : langFilter === 'ru'
-          ? ruLessons.length
-          : enLessons.length;
+    // Each language is its own course, so "all" shows the one being studied now
+    const courseLang = langFilter === 'all' ? activeProfile.language : langFilter;
+    const courseLessons = getAllLessons(courseLang);
+    const done = new Set(activeProfile.completedLessonIds);
+    const completedCount = courseLessons.filter((l) => done.has(l.id)).length;
+    const totalCourseLessons = courseLessons.length;
 
     if (langFilter === 'all') {
       const totalAttempts = activeProfile.totalChars + activeProfile.totalErrors;
@@ -150,6 +136,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         accuracy,
         avgWpm: activeProfile.avgWpm,
         bestWpm: activeProfile.bestWpm,
+        courseLang,
         completedCount,
         totalCourseLessons,
       };
@@ -173,6 +160,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       accuracy,
       avgWpm,
       bestWpm,
+      courseLang,
       completedCount,
       totalCourseLessons,
     };
@@ -250,7 +238,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   const handleReplaySession = (log: SessionLog) => {
-    const found = findLessonById(log.lessonId);
+    const found = getAllLessons(log.language).find((l) => l.id === log.lessonId);
     if (found) {
       startLesson(found);
       return;
@@ -590,7 +578,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {formatTimeConsistent(filteredMetrics.totalTimeMs)} печати
           </span>
           <span>
-            Курс {filteredMetrics.completedCount} / {filteredMetrics.totalCourseLessons}
+            Курс {filteredMetrics.courseLang.toUpperCase()}: {filteredMetrics.completedCount} / {filteredMetrics.totalCourseLessons}
           </span>
           <span>
             {filteredMetrics.logs.length}{' '}

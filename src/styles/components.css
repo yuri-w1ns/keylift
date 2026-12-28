@@ -2301,3 +2301,32 @@
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* Key hint inside a button */
+.btn-kbd {
+  font-family: inherit;
+  font-size: 0.7rem;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  opacity: 0.65;
+}
+
+/* Phones and tablets: the trainer needs a physical keyboard */
+.touch-notice {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .touch-notice {
+    display: block;
+    margin: 12px 16px 0;
+    padding: 12px 16px;
+    border-radius: var(--radius-md);
+    background: var(--bg-subtle);
+    color: var(--ink-body);
+    font-size: 0.88rem;
+    line-height: 1.45;
+    text-align: center;
+  }
+}

@@ -43,6 +43,10 @@ const ViewShell: React.FC = () => {
         onOpenAuth={() => setAuthModalOpen(true)}
       />
 
+      <p className="touch-notice">
+        Keylift учит печатать на обычной клавиатуре. Открой его на компьютере или подключи клавиатуру.
+      </p>
+
       <main className="app-main">
         <AnimatePresence mode="wait">
           {activeView === 'train' && (

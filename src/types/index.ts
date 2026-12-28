@@ -207,6 +207,8 @@ export interface Profile {
   sessionLogs: SessionLog[];
   dailyActivity: Record<string, DailyActivity>;
   lastDiagnostic?: DiagnosticReport;
+  /** When progress was last reset. Older progress from other devices is ignored. */
+  resetAt?: string;
 }
 
 export interface AppSettings {
@@ -225,4 +227,6 @@ export interface PersistedState {
   activeProfileId: string;
   profiles: Profile[];
   settings: AppSettings;
+  /** Deleted profile id -> deletion time, so other devices do not bring it back. */
+  deletedProfiles?: Record<string, string>;
 }
