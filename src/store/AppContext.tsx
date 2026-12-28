@@ -4,6 +4,7 @@ import { CODE_PRACTICE_SNIPPETS, FREE_SPRINT_TEXTS_EN } from '../data/curriculum
 import { FREE_SPRINT_TEXTS_RU } from '../data/curriculumRu';
 import { generateDemoHistory } from '../data/demoHistory';
 import { buildAdaptiveDrill } from '../engine/adaptiveDrill';
+import { reviewPhrase } from '../engine/phrases';
 import { playKeyClick } from '../engine/soundEngine';
 import {
   getRankedWeakBigrams,
@@ -314,6 +315,7 @@ interface AppContextValue {
   toggleTheme: () => void;
   toggleSpeedUnit: () => void;
   recordSession: (lesson: Lesson, analysis: SessionAnalysis) => void;
+  recordPhrase: (phraseId: string, passed: boolean) => void;
   recordDiagnostic: (report: DiagnosticReport) => void;
   loadDemoHistoryForActiveProfile: () => void;
   clearActiveProfileHistory: () => Promise<{ ok: boolean; error?: string }>;
@@ -340,6 +342,7 @@ const APP_BASE = '/app';
 const VIEW_PATHS: Record<AppView, string> = {
   train: APP_BASE,
   levels: `${APP_BASE}/levels`,
+  english: `${APP_BASE}/english`,
   diagnostic: `${APP_BASE}/diagnostic`,
   profile: `${APP_BASE}/profile`,
 };
@@ -1248,6 +1251,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   }, []);
 
+  const recordPhrase = useCallback((phraseId: string, passed: boolean) => {
+    const now = new Date();
+    setPersisted((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((p) =>
+        p.id === prev.activeProfileId
+          ? {
+              ...p,
+              phraseProgress: {
+                ...p.phraseProgress,
+                [phraseId]: reviewPhrase(p.phraseProgress?.[phraseId], passed, now),
+              },
+            }
+          : p
+      ),
+    }));
+  }, []);
+
   const recordDiagnostic = useCallback((report: DiagnosticReport) => {
     const recommended = getAllLessons(report.language).find(
       (l) => l.id === report.recommendedLessonId
@@ -1456,6 +1477,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toggleTheme,
     toggleSpeedUnit,
     recordSession,
+    recordPhrase,
     recordDiagnostic,
     loadDemoHistoryForActiveProfile,
     clearActiveProfileHistory,

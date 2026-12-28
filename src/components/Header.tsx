@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Cloud,
   Keyboard,
+  Languages,
   Layers,
   Moon,
   Plus,
@@ -27,6 +28,7 @@ interface HeaderProps {
 const NAV_ITEMS: Array<{ id: AppView; label: string; icon: React.ComponentType<{ size?: number }> }> = [
   { id: 'train', label: 'Тренировка', icon: Keyboard },
   { id: 'levels', label: 'Уровни', icon: Layers },
+  { id: 'english', label: 'Английский', icon: Languages },
   { id: 'diagnostic', label: 'Диагностика', icon: Activity },
   { id: 'profile', label: 'Профиль', icon: User },
 ];
@@ -97,6 +99,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) 
                   key={item.id}
                   type="button"
                   id={`nav-${item.id}`}
+                  aria-label={item.label}
                   className={`header-nav__item ${isActive ? 'header-nav__item--active' : ''}`}
                   onClick={() => setActiveView(item.id)}
                 >

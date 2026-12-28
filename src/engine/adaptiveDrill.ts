@@ -52,7 +52,10 @@ export function buildAdaptiveDrill(
     .map((b) => b.toLowerCase().trim())
     .filter((b) => b.length === 2 && !b.includes(' ') && isKnown(b));
   const defaultBigrams = (lang === 'ru' ? ['ст', 'но', 'ра'] : ['th', 'er', 'in']).filter(isKnown);
-  const targetBigrams = (cleanBigrams.length > 0 ? cleanBigrams : defaultBigrams).slice(0, 3);
+  // Common pairs are only for someone without any data yet: next to known weak keys
+  // they would crowd those keys out
+  const noData = cleanBigrams.length === 0 && cleanKeys.length === 0;
+  const targetBigrams = (noData ? defaultBigrams : cleanBigrams).slice(0, 3);
 
   // Part 1: a short warm-up on the slowest pairs
   const tokens: string[] = [];

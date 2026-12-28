@@ -1,4 +1,5 @@
 import type { User } from '@supabase/supabase-js';
+import { mergePhraseProgress } from '../engine/phrases';
 import { formatLocalDate } from '../lib/localDate';
 import { isCloudConfigured, supabase } from '../lib/supabaseClient';
 import type {
@@ -329,6 +330,9 @@ export function mergeProfiles(localInput: Profile, remoteInput: Profile): Profil
     ...(diagnosticByLang[activeLang] ? { lastDiagnostic: diagnosticByLang[activeLang] } : {}),
     sessionLogs: mergedLogs,
     dailyActivity,
+    ...(local.phraseProgress || remote.phraseProgress
+      ? { phraseProgress: mergePhraseProgress(local.phraseProgress, remote.phraseProgress) }
+      : {}),
     ...(resetAt ? { resetAt } : {}),
   };
 }

@@ -89,6 +89,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     loadDemoHistoryForActiveProfile,
     exportActiveProfileJson,
     importProfileJson,
+    setActiveView,
   } = useApp();
 
   const [langFilter, setLangFilter] = useState<'all' | Language>('all');
@@ -238,6 +239,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   const handleReplaySession = (log: SessionLog) => {
+    if (log.stepKind === 'phrases') {
+      setActiveView('english');
+      return;
+    }
     const found = getAllLessons(log.language).find((l) => l.id === log.lessonId);
     if (found) {
       startLesson(found);

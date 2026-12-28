@@ -23,9 +23,10 @@ export type LessonStepKind =
   | 'adaptive'
   | 'sprint'
   | 'warmup'
-  | 'code';
+  | 'code'
+  | 'phrases';
 
-export type AppView = 'train' | 'levels' | 'diagnostic' | 'profile';
+export type AppView = 'train' | 'levels' | 'english' | 'diagnostic' | 'profile';
 
 export type GuideLevel = 'full' | 'zones' | 'blind';
 
@@ -183,6 +184,13 @@ export interface DailyActivity {
   bestWpm: number;
 }
 
+/** Where a phrase is in spaced repetition. See engine/phrases.ts */
+export interface PhraseProgress {
+  stage: number;
+  dueAt: string;
+  updatedAt: string;
+}
+
 export interface Profile {
   id: string;
   name: string;
@@ -207,6 +215,7 @@ export interface Profile {
   sessionLogs: SessionLog[];
   dailyActivity: Record<string, DailyActivity>;
   lastDiagnostic?: DiagnosticReport;
+  phraseProgress?: Record<string, PhraseProgress>;
   /** When progress was last reset. Older progress from other devices is ignored. */
   resetAt?: string;
 }

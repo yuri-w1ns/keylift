@@ -4,6 +4,7 @@ import { AuthModal } from './components/AuthModal';
 import { BootLoader } from './components/BootLoader';
 import { CurriculumView } from './components/CurriculumView';
 import { DiagnosticView } from './components/DiagnosticView';
+import { EnglishView } from './components/EnglishView';
 import { Header } from './components/Header';
 import { OnboardingModal } from './components/OnboardingModal';
 import { ProfileModal } from './components/ProfileModal';
@@ -71,6 +72,19 @@ const ViewShell: React.FC = () => {
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             >
               <CurriculumView />
+            </motion.div>
+          )}
+
+          {activeView === 'english' && (
+            <motion.div
+              key="view-english"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+            >
+              <EnglishView disableCapture={modalOpen} />
             </motion.div>
           )}
 
