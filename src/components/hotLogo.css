@@ -1,0 +1,62 @@
+.hot-logo {
+  --heat: 0;
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.hot-logo.is-hot {
+  z-index: 1;
+}
+
+/* Grows mostly to the left, so it does not cover the word next to it */
+.hot-logo__body {
+  position: absolute;
+  inset: 0;
+  transform: scale(calc(1 + var(--heat) * 0.75));
+  transform-origin: 75% 50%;
+}
+
+.hot-logo__body img {
+  display: block;
+}
+
+/* The header moves the picture on hover and press; the red layer would not follow it */
+.brand-btn .hot-logo.is-hot .logo-keycap-img {
+  transform: none;
+}
+
+.is-hot .hot-logo__body {
+  filter: drop-shadow(0 0 calc(var(--heat) * 9px) rgba(255, 72, 20, calc(var(--heat) * 0.85)));
+}
+
+/* Red-hot metal: the colour is cut to the shape of the keycap and lights up its dark plastic */
+.hot-logo__glow {
+  position: absolute;
+  inset: 0;
+  opacity: calc(var(--heat) * 0.92);
+  background: linear-gradient(
+    to top,
+    hsl(calc(2 + var(--heat) * 14) 100% 50%),
+    hsl(calc(var(--heat) * 4) 95% 42%)
+  );
+  mix-blend-mode: screen;
+  -webkit-mask: var(--logo) center / contain no-repeat;
+  mask: var(--logo) center / contain no-repeat;
+  pointer-events: none;
+}
+
+.hot-logo__spark {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #ffb347;
+  box-shadow: 0 0 6px 1px rgba(255, 110, 30, 0.9);
+  pointer-events: none;
+}

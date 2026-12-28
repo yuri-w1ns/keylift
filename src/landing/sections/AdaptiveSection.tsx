@@ -1,10 +1,9 @@
 import { motion, useInView } from 'framer-motion';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { findKeyForChar } from '../../data/keyboardLayouts';
+import { WEAK_DEMO } from '../content';
+import { useLanding } from '../language';
 import { LandingKeyboard } from './LandingKeyboard';
-
-const WEAK = ['щ', 'ж', 'э', 'х', 'ц'];
-const DRILL = 'щи жэ эхо щит цех жест эра щука';
 
 interface Flight {
   ch: string;
@@ -21,25 +20,27 @@ function prefersReducedMotion() {
  * then a drill built from them types itself out.
  */
 export const AdaptiveSection: React.FC = () => {
+  const { lang, t } = useLanding();
+  const { keys: weak, drill } = WEAK_DEMO[lang];
   const stageRef = useRef<HTMLDivElement>(null);
   const slotRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const inView = useInView(stageRef, { once: true, margin: '-30% 0px' });
 
   const weakCodes = useMemo(() => {
     const map = new Map<string, string>();
-    for (const ch of WEAK) {
-      const hit = findKeyForChar(ch, 'ru');
+    for (const ch of weak) {
+      const hit = findKeyForChar(ch, lang);
       if (hit) map.set(ch, hit.key.code);
     }
     return map;
-  }, []);
+  }, [lang, weak]);
   const weakSet = useMemo(() => new Set(weakCodes.values()), [weakCodes]);
 
   const [reduced] = useState(prefersReducedMotion);
   const [flights, setFlights] = useState<Flight[]>([]);
-  const [landed, setLanded] = useState<Set<string>>(() => (reduced ? new Set(WEAK) : new Set()));
-  const [typed, setTyped] = useState(() => (reduced ? DRILL.length : 0));
-  const allLanded = landed.size === WEAK.length;
+  const [landed, setLanded] = useState<Set<string>>(() => (reduced ? new Set(weak) : new Set()));
+  const [typed, setTyped] = useState(() => (reduced ? drill.length : 0));
+  const allLanded = landed.size === weak.length;
 
   // Measure key → slot positions once the section is visible
   useLayoutEffect(() => {
@@ -48,33 +49,33 @@ export const AdaptiveSection: React.FC = () => {
     const base = stage.getBoundingClientRect();
     const rel = (r: DOMRect) => new DOMRect(r.left - base.left, r.top - base.top, r.width, r.height);
     const next: Flight[] = [];
-    WEAK.forEach((ch, i) => {
+    weak.forEach((ch, i) => {
       const key = stage.querySelector<HTMLElement>(`[data-code="${weakCodes.get(ch)}"]`);
       const slot = slotRefs.current[i];
       if (key && slot) next.push({ ch, from: rel(key.getBoundingClientRect()), to: rel(slot.getBoundingClientRect()) });
     });
     setFlights(next);
-  }, [inView, reduced, weakCodes]);
+  }, [inView, reduced, weak, weakCodes]);
 
   // Type the drill once every key has landed
   useEffect(() => {
-    if (!allLanded || typed >= DRILL.length) return;
+    if (!allLanded || typed >= drill.length) return;
     const id = window.setTimeout(() => setTyped((t) => t + 1), typed === 0 ? 350 : 55 + Math.random() * 40);
     return () => window.clearTimeout(id);
-  }, [allLanded, typed]);
+  }, [allLanded, typed, drill]);
 
   return (
     <section className="l-section l-adaptive" aria-labelledby="adaptive-title">
       <div className="l-heading">
-        <span className="l-eyebrow">Адаптивные тренировки</span>
+        <span className="l-eyebrow">{t.adaptive.eyebrow}</span>
         <h2 id="adaptive-title" className="l-title">
-          Упражнения из твоих же ошибок.
+          {t.adaptive.title}
         </h2>
       </div>
 
       <div ref={stageRef} className="l-adaptive-stage">
-        <div className="l-slots" aria-label="Слабые клавиши">
-          {WEAK.map((ch, i) => (
+        <div className="l-slots" aria-label={t.adaptive.weakKeys}>
+          {weak.map((ch, i) => (
             <span
               key={ch}
               ref={(el) => {
@@ -87,14 +88,14 @@ export const AdaptiveSection: React.FC = () => {
           ))}
         </div>
 
-        <p className="l-drill" aria-label={`Упражнение: ${DRILL}`}>
-          {DRILL.split('').map((c, i) => (
+        <p className="l-drill" aria-label={`${t.adaptive.drill}: ${drill}`}>
+          {drill.split('').map((c, i) => (
             <React.Fragment key={i}>
               {i === typed && allLanded && <span className="l-drill__caret" aria-hidden="true" />}
-              <span className={`${i < typed ? 'is-typed' : ''} ${WEAK.includes(c) ? 'is-weak' : ''}`}>{c}</span>
+              <span className={`${i < typed ? 'is-typed' : ''} ${weak.includes(c) ? 'is-weak' : ''}`}>{c}</span>
             </React.Fragment>
           ))}
-          {typed >= DRILL.length && <span className="l-drill__caret is-blink" aria-hidden="true" />}
+          {typed >= drill.length && <span className="l-drill__caret is-blink" aria-hidden="true" />}
         </p>
 
         <div className="l-adaptive-kb">

@@ -1,19 +1,20 @@
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'framer-motion';
 import React, { useMemo, useRef, useState } from 'react';
 import { findKeyForChar } from '../../data/keyboardLayouts';
-import { PATH_STAGES } from '../content';
+import type { Language } from '../../types';
+import { STAGE_CHARS } from '../content';
+import { useLanding } from '../language';
 import { LandingKeyboard } from './LandingKeyboard';
 
-// Which physical keys each stage introduces (RU layout)
-const STAGE_CHARS = ['фывапролджэ ', 'йцукенгшщзхъё', 'ячсмитьбю.', ',-1234567890'];
+// Keys without a character of their own
 const STAGE_EXTRA = [[], [], [], ['ShiftLeft', 'ShiftRight', 'Equal']];
 // First module number of each stage, for the counter
 const STAGE_START = [1, 6, 11, 14];
 
-function codesFor(chars: string, extra: string[]): Set<string> {
+function codesFor(chars: string, extra: string[], lang: Language): Set<string> {
   const set = new Set<string>(extra);
   for (const ch of chars) {
-    const hit = findKeyForChar(ch, 'ru');
+    const hit = findKeyForChar(ch, lang);
     if (hit) set.add(hit.key.code);
   }
   return set;
@@ -24,12 +25,13 @@ function codesFor(chars: string, extra: string[]): Set<string> {
  * keys of the current stage glow solid, earlier stages stay pastel.
  */
 export const PathSection: React.FC = () => {
+  const { lang, t } = useLanding();
   const trackRef = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: trackRef, offset: ['start start', 'end end'] });
   const [progress, setProgress] = useState(0);
   useMotionValueEvent(scrollYProgress, 'change', setProgress);
 
-  const stageCodes = useMemo(() => STAGE_CHARS.map((c, i) => codesFor(c, STAGE_EXTRA[i])), []);
+  const stageCodes = useMemo(() => STAGE_CHARS[lang].map((c, i) => codesFor(c, STAGE_EXTRA[i], lang)), [lang]);
   const stage = Math.min(3, Math.floor(progress * 4));
   const stageProgress = Math.min(1, progress * 4 - stage);
   const nextStart = stage < 3 ? STAGE_START[stage + 1] : 16;
@@ -41,17 +43,17 @@ export const PathSection: React.FC = () => {
     return set;
   }, [stage, stageCodes]);
 
-  const s = PATH_STAGES[stage];
+  const s = t.path.stages[stage];
 
   return (
     <section id="path" ref={trackRef} className="l-path-track" aria-labelledby="path-title">
       <div className="l-path-sticky">
         <div className="l-path-head">
           <span className="l-eyebrow">
-            Модуль <span className="l-tabular">{String(moduleNum).padStart(2, '0')}</span> / 15
+            {t.path.module} <span className="l-tabular">{String(moduleNum).padStart(2, '0')}</span> / 15
           </span>
           <h2 id="path-title" className="l-title">
-            15 модулей. От А и О до цифр.
+            {t.path.title}
           </h2>
         </div>
 
@@ -73,8 +75,8 @@ export const PathSection: React.FC = () => {
             </motion.div>
           </AnimatePresence>
           <div className="l-path-dots" aria-hidden="true">
-            {PATH_STAGES.map((st, i) => (
-              <span key={st.range} className={i <= stage ? 'is-on' : ''} />
+            {t.path.stages.map((_, i) => (
+              <span key={i} className={i <= stage ? 'is-on' : ''} />
             ))}
           </div>
         </div>

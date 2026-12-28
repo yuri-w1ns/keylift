@@ -50,9 +50,9 @@ describe('getNextCourseLesson', () => {
   });
 });
 
-it('landing shows the real target speeds of the course', () => {
-  const modules = getCurriculum('ru');
-  expect(TARGET_WPM_BY_MODULE).toEqual([
+it.each(['ru', 'en'] as const)('landing shows the real target speeds of the %s course', (lang) => {
+  const modules = getCurriculum(lang);
+  expect(TARGET_WPM_BY_MODULE[lang]).toEqual([
     modules[0].lessons[0].targetWpm,
     ...modules.map((m) => m.lessons[m.lessons.length - 1].targetWpm),
   ]);

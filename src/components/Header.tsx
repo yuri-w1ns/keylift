@@ -84,7 +84,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenNewProfile, onOpenAuth }) 
             onClick={() => setActiveView('train')}
             title="Перейти к тренировке"
           >
-            <LogoMark size={28} />
+            <LogoMark size={28} hot />
             <span className="brand-wordmark">Keylift</span>
           </button>
 

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { BootLoader } from './components/BootLoader';
 import { CurriculumView } from './components/CurriculumView';
@@ -9,6 +9,8 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { ProfileModal } from './components/ProfileModal';
 import { ProfileView } from './components/ProfileView';
 import { TypingStage } from './components/TypingStage';
+import { W1nsEgg } from './eggs/W1nsEgg';
+import { takeLanguageHandoff } from './lib/siteLanguage';
 import { AppProvider, useApp } from './store/AppContext';
 
 const ViewShell: React.FC = () => {
@@ -25,12 +27,21 @@ const ViewShell: React.FC = () => {
     deleteProfile,
     clearActiveProfileHistory,
     cloudUser,
+    settings,
+    switchLanguage,
   } = useApp();
 
   const [profileModal, setProfileModal] = useState<'create' | 'edit' | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const modalOpen = showBootLoader || showOnboarding || profileModal !== null || authModalOpen;
+
+  // Whoever switched the landing to another language gets lessons in it
+  const trainingLang = activeProfile.language;
+  useEffect(() => {
+    const lang = takeLanguageHandoff();
+    if (lang && lang !== trainingLang) switchLanguage(lang);
+  }, [switchLanguage, trainingLang]);
 
   return (
     <div className="app-shell">
@@ -133,6 +144,11 @@ const ViewShell: React.FC = () => {
       <AnimatePresence>
         {authModalOpen && <AuthModal onClose={() => setAuthModalOpen(false)} />}
       </AnimatePresence>
+
+      {/* Only where letters are not training input */}
+      {(activeView === 'levels' || activeView === 'profile') && (
+        <W1nsEgg lang="ru" autoplay={settings.soundProfile !== 'off'} />
+      )}
     </div>
   );
 };

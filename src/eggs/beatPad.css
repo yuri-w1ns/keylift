@@ -1,0 +1,140 @@
+.beatpad {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #0b0c0e;
+  color: #ffffff;
+  overflow: auto;
+}
+
+.beatpad[open] {
+  animation: beatpad-in 0.3s ease-out;
+}
+
+@keyframes beatpad-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.beatpad__inner {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px;
+  text-align: center;
+  outline: none;
+}
+
+.beatpad__word {
+  font-size: clamp(5rem, min(24vw, 30vh), 17rem);
+  font-weight: 700;
+  line-height: 0.86;
+  letter-spacing: -0.06em;
+  color: #ffffff;
+}
+
+.beatpad__title {
+  margin-top: 24px;
+  font-size: 1.35rem;
+  color: #ffffff;
+}
+
+.beatpad__hint {
+  margin-top: 4px;
+  color: #9aa0a6;
+}
+
+.beatpad__pads {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  width: min(100%, 520px);
+  margin-top: 28px;
+}
+
+.beatpad__pad {
+  --pad: #4285f4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: clamp(56px, 10vh, 84px);
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  background: #1f2126;
+  box-shadow: inset 0 -3px 0 #101114;
+  color: #ffffff;
+  touch-action: none;
+}
+
+.beatpad__pad--bass {
+  --pad: #ea4335;
+}
+
+.beatpad__pad--kick,
+.beatpad__pad--clap,
+.beatpad__pad--hat,
+.beatpad__pad--open {
+  --pad: #f9ab00;
+}
+
+.beatpad__pad.is-hit {
+  animation: beatpad-hit 0.38s ease-out;
+}
+
+@keyframes beatpad-hit {
+  from {
+    background: var(--pad);
+    transform: translateY(2px);
+  }
+}
+
+.beatpad__cap {
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.beatpad__label {
+  font-size: 0.75rem;
+  line-height: 1;
+  color: #bdc1c6;
+}
+
+.beatpad__controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 28px;
+  margin-top: 28px;
+}
+
+.beatpad__controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  color: #bdc1c6;
+  font-size: 0.92rem;
+}
+
+.beatpad__controls button:hover {
+  color: #ffffff;
+}
+
+.beatpad__controls kbd {
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: #1f2126;
+  box-shadow: inset 0 -2px 0 #101114;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.82rem;
+}
