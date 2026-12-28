@@ -1,5 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import React, { useEffect, useState } from 'react';
+import { W1nsEgg } from './eggs/W1nsEgg';
+import { takeLanguageHandoff } from './lib/siteLanguage';
 import { AuthModal } from './components/AuthModal';
 import { BootLoader } from './components/BootLoader';
 import { CurriculumView } from './components/CurriculumView';
@@ -9,8 +11,6 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { ProfileModal } from './components/ProfileModal';
 import { ProfileView } from './components/ProfileView';
 import { TypingStage } from './components/TypingStage';
-import { W1nsEgg } from './eggs/W1nsEgg';
-import { takeLanguageHandoff } from './lib/siteLanguage';
 import { AppProvider, useApp } from './store/AppContext';
 
 const ViewShell: React.FC = () => {
@@ -146,7 +146,7 @@ const ViewShell: React.FC = () => {
       </AnimatePresence>
 
       {/* Only where letters are not training input */}
-      {(activeView === 'levels' || activeView === 'profile') && (
+      {!modalOpen && (activeView === 'levels' || activeView === 'profile') && (
         <W1nsEgg lang="ru" autoplay={settings.soundProfile !== 'off'} />
       )}
     </div>
