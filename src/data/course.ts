@@ -46,3 +46,31 @@ export function getNextCourseLesson(
     all.slice(start).find((l) => !done.has(l.id)) ?? all.find((l) => !done.has(l.id)) ?? null
   );
 }
+
+/** By this module every letter of the alphabet has been introduced. */
+const LAST_LETTER_MODULE = 13;
+
+/**
+ * Letters the user already knows: every module up to the current one, plus the letters
+ * of the lesson being trained now. Returns null when the whole alphabet is available.
+ */
+export function getLearnedLetters(
+  profile: Parameters<typeof getNextCourseLesson>[0],
+  lang: Language,
+  currentLesson?: Lesson
+): Set<string> | null {
+  const next = getNextCourseLesson(profile, lang);
+  const done = new Set(profile.completedLessonIds);
+  const furthestDone = Math.max(
+    0,
+    ...getAllLessons(lang).filter((l) => done.has(l.id)).map((l) => l.moduleIndex)
+  );
+  const current = Math.max(next?.moduleIndex ?? LAST_LETTER_MODULE, furthestDone);
+  if (current >= LAST_LETTER_MODULE) return null;
+
+  const letters = getCurriculum(lang)
+    .filter((m) => m.index <= current)
+    .flatMap((m) => m.focusKeys);
+  const fromLesson = currentLesson?.language === lang ? [...currentLesson.text.toLowerCase()] : [];
+  return new Set([...letters, ...fromLesson].filter((ch) => /^\p{L}$/u.test(ch)));
+}

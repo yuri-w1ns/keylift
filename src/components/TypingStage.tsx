@@ -11,6 +11,7 @@ import {
   detectCharScript,
   emulateCharFromCode,
 } from '../data/keyboardLayouts';
+import { getLearnedLetters } from '../data/course';
 import { buildAdaptiveDrill } from '../engine/adaptiveDrill';
 import { playCompleteChime, playErrorThud, playKeyClick } from '../engine/soundEngine';
 import {
@@ -33,6 +34,8 @@ interface TypingStageProps {
   lesson: Lesson;
   disableCapture?: boolean;
   isDiagnosticMode?: boolean;
+  /** Ends the run after this much active typing time, even if the text is not finished */
+  timeLimitMs?: number;
   onComplete?: (analysis: SessionAnalysis) => void;
   onNextLesson?: () => void;
   onLaunchAdaptive?: (drill: Lesson) => void;
@@ -54,11 +57,13 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   lesson,
   disableCapture = false,
   isDiagnosticMode = false,
+  timeLimitMs,
   onComplete,
   onNextLesson,
   onLaunchAdaptive,
 }) => {
   const {
+    activeProfile,
     settings,
     isZenMode,
     setIsZenMode,
@@ -229,8 +234,9 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   }, [cursorIndex, lesson.text, settings.guideLevel]);
 
   const finishRun = useCallback(
-    (elapsedMs: number) => {
-      const analysis = analyzeSession(eventsRef.current, lesson.text, elapsedMs);
+    (elapsedMs: number, typedLength: number) => {
+      const typedText = lesson.text.slice(0, typedLength);
+      const analysis = analyzeSession(eventsRef.current, typedText, elapsedMs);
       setIsZenMode(false);
       setCompletedAnalysis(analysis);
       playCompleteChime(settings.soundProfile);
@@ -241,6 +247,12 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       }
     },
     [lesson, onComplete, recordSession, setIsZenMode, settings.soundProfile]
+  );
+
+  const isRunOver = useCallback(
+    (typedLength: number, activeMs: number) =>
+      typedLength >= lesson.text.length || (timeLimitMs !== undefined && activeMs >= timeLimitMs),
+    [lesson.text.length, timeLimitMs]
   );
 
   const effectivelyDisabled = disableCapture || completedAnalysis !== null;
@@ -407,8 +419,8 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 
         const nextIdx = cursorIndex + 1;
         setCursorIndex(nextIdx);
-        if (nextIdx >= lesson.text.length) {
-          finishRun(activeTimestampMs);
+        if (isRunOver(nextIdx, activeTimestampMs)) {
+          finishRun(activeTimestampMs, nextIdx);
         }
       } else {
         setTotalErrors((n) => n + 1);
@@ -433,8 +445,8 @@ export const TypingStage: React.FC<TypingStageProps> = ({
           });
           const nextIdx = cursorIndex + 1;
           setCursorIndex(nextIdx);
-          if (nextIdx >= lesson.text.length) {
-            finishRun(activeTimestampMs);
+          if (isRunOver(nextIdx, activeTimestampMs)) {
+            finishRun(activeTimestampMs, nextIdx);
           }
         }
       }
@@ -465,6 +477,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     finishRun,
     isDiagnosticMode,
     lesson.language,
+    isRunOver,
     lesson.text,
     pauseOpen,
     resetSession,
@@ -475,7 +488,10 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   ]);
 
   const expectedChar = lesson.text[cursorIndex] ?? null;
-  const progressPct = Math.round((cursorIndex / Math.max(1, lesson.text.length)) * 100);
+  const textPct = (cursorIndex / Math.max(1, lesson.text.length)) * 100;
+  const timePct = timeLimitMs ? Math.min(100, (nowMs / timeLimitMs) * 100) : 0;
+  const progressPct = Math.round(Math.max(textPct, timePct));
+  const secondsLeft = timeLimitMs ? Math.max(0, Math.ceil((timeLimitMs - nowMs) / 1000)) : null;
   const liveWpm = useMemo(() => calculateWpm(cursorIndex, nowMs), [cursorIndex, nowMs]);
   const liveCpm = useMemo(() => calculateCpm(cursorIndex, nowMs), [cursorIndex, nowMs]);
   const liveAccuracy = useMemo(
@@ -490,7 +506,8 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     const drill = buildAdaptiveDrill(
       lesson.language,
       completedAnalysis.weakKeys.map((k) => k.key),
-      completedAnalysis.weakBigrams.map((b) => b.bigram)
+      completedAnalysis.weakBigrams.map((b) => b.bigram),
+      { allowed: getLearnedLetters(activeProfile, lesson.language, lesson) }
     );
     if (onLaunchAdaptive) {
       onLaunchAdaptive(drill);
@@ -553,6 +570,12 @@ export const TypingStage: React.FC<TypingStageProps> = ({
             >
               пауза
             </span>
+          )}
+          {secondsLeft !== null && (
+            <div className="telemetry-stat">
+              <span className="telemetry-stat__value tabular">{secondsLeft}</span>
+              <span className="telemetry-stat__label">сек</span>
+            </div>
           )}
           <button
             type="button"

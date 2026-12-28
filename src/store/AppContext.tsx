@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { getAllLessons, getNextCourseLesson } from '../data/course';
+import { getAllLessons, getLearnedLetters, getNextCourseLesson } from '../data/course';
 import { CODE_PRACTICE_SNIPPETS, FREE_SPRINT_TEXTS_EN } from '../data/curriculumEn';
 import { FREE_SPRINT_TEXTS_RU } from '../data/curriculumRu';
 import { generateDemoHistory } from '../data/demoHistory';
@@ -889,7 +889,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const drill = buildAdaptiveDrill(
       lang,
       rankedKeys.map((k) => k.key),
-      rankedBigrams.map((b) => b.bigram)
+      rankedBigrams.map((b) => b.bigram),
+      { allowed: getLearnedLetters(activeProfile, lang) }
     );
     setActiveLesson(drill);
     setActiveViewState('train');
@@ -914,7 +915,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const baseDrill = buildAdaptiveDrill(
       lang,
       rankedKeys.slice(0, 3).map((k) => k.key),
-      rankedBigrams.slice(0, 3).map((b) => b.bigram)
+      rankedBigrams.slice(0, 3).map((b) => b.bigram),
+      { allowed: getLearnedLetters(activeProfile, lang) }
     );
     const clipped = baseDrill.text.slice(0, 145).replace(/\s+\S*$/, '').trim();
     const warmupLesson: Lesson = {
@@ -930,7 +932,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveViewState('train');
   }, [activeProfile]);
 
-  const codeSnippetIdxRef = useRef(0);
+  // Starts from a random snippet, so a reload does not bring back the same one
+  const [firstSnippetIdx] = useState(() =>
+    Math.floor(Math.random() * CODE_PRACTICE_SNIPPETS.length)
+  );
+  const codeSnippetIdxRef = useRef(firstSnippetIdx);
 
   const startCodePractice = useCallback(() => {
     setIsZenMode(false);
@@ -953,11 +959,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveViewState('train');
   }, []);
 
+  const lastSprintTextRef = useRef('');
+
   const startFreeSprint = useCallback(() => {
     setIsZenMode(false);
     const lang = activeProfile.language;
     const pool = lang === 'ru' ? FREE_SPRINT_TEXTS_RU : FREE_SPRINT_TEXTS_EN;
-    const text = pool[Math.floor(Math.random() * pool.length)];
+    // Never the same text twice in a row
+    const fresh = pool.filter((t) => t !== lastSprintTextRef.current);
+    const text = fresh[Math.floor(Math.random() * fresh.length)];
+    lastSprintTextRef.current = text;
     const sprintLesson: Lesson = {
       id: `${lang}-sprint-${Date.now()}`,
       moduleId: `${lang}-sprint`,

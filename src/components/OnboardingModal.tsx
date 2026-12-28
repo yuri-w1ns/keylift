@@ -191,7 +191,7 @@ export const OnboardingModal: React.FC = () => {
               </div>
               <div>
                 <div style={{ fontSize: '0.9rem', fontWeight: 560, color: 'var(--ink-primary)' }}>
-                  Не уверены в уровне? Пройдите короткий тест
+                  Не уверены в уровне? Пройдите тест за минуту
                 </div>
                 <div style={{ fontSize: '0.79rem', color: 'var(--ink-muted)' }}>
                   Измерим скорость, ритм, просадки в словах и подберём идеальный старт
