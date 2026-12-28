@@ -1,5 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import React, { useEffect, useRef, useState } from 'react';
+import { emulateCharFromCode } from '../../data/keyboardLayouts';
+import { useLanding } from '../language';
 
 const SECRET_EN = 'keylift';
 const SECRET_RU = 'лундшае'; // "keylift" typed with the Russian layout on
@@ -31,6 +33,7 @@ let nextId = 1;
  * - typing "keylift" anywhere makes keycaps rain down (easter egg)
  */
 export const KeyFx: React.FC = () => {
+  const { lang } = useLanding();
   const buffer = useRef('');
   const [rain, setRain] = useState<Particle[]>([]);
   const [risers, setRisers] = useState<Riser[]>([]);
@@ -66,7 +69,8 @@ export const KeyFx: React.FC = () => {
       const offset = Math.random() * 160 - 80;
       const riser: Riser = {
         id: nextId++,
-        char: e.key.toUpperCase(),
+        // The keycap shows the site's language, whatever the system layout is
+        char: (emulateCharFromCode(e.code, e.shiftKey, lang) ?? e.key).toUpperCase(),
         left: rect.left + rect.width / 2 + offset,
         top: rect.top,
         tilt: offset / 6,
@@ -76,7 +80,7 @@ export const KeyFx: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [lang]);
 
   return (
     <div className="l-keyfx" aria-hidden="true">

@@ -1,7 +1,6 @@
 import { motion, useScroll, useTransform, type MotionValue } from 'framer-motion';
 import React, { useRef } from 'react';
-
-const WORDS = 'Ты смотришь на клавиатуру, а не на экран. Каждый взгляд вниз сбивает мысль.'.split(' ');
+import { useLanding } from '../language';
 
 function Word({ word, index, total, progress }: { word: string; index: number; total: number; progress: MotionValue<number> }) {
   const start = index / total;
@@ -16,17 +15,19 @@ function Word({ word, index, total, progress }: { word: string; index: number; t
 
 /** One sentence; words light up one by one as you scroll through it. */
 export const Problem: React.FC = () => {
+  const { lang, t } = useLanding();
+  const words = t.problem.split(' ');
   const ref = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start 0.8', 'end 0.55'] });
 
   return (
     <section ref={ref} className="l-section l-problem">
-      <p className="l-statement" aria-label="Ты смотришь на клавиатуру, а не на экран. Каждый взгляд вниз сбивает мысль.">
-        {WORDS.map((w, i) => (
+      <p className="l-statement" aria-label={t.problem}>
+        {words.map((w, i) => (
           <Word
-            key={i}
+            key={`${lang}-${i}`}
             index={i}
-            total={WORDS.length}
+            total={words.length}
             progress={scrollYProgress}
             word={w}
           />

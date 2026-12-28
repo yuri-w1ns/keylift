@@ -1,5 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { W1nsEgg } from './eggs/W1nsEgg';
+import { takeLanguageHandoff } from './lib/siteLanguage';
 import { AuthModal } from './components/AuthModal';
 import { BootLoader } from './components/BootLoader';
 import { CurriculumView } from './components/CurriculumView';
@@ -28,12 +30,21 @@ const ViewShell: React.FC = () => {
     deleteProfile,
     clearActiveProfileHistory,
     cloudUser,
+    settings,
+    switchLanguage,
   } = useApp();
 
   const [profileModal, setProfileModal] = useState<'create' | 'edit' | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const modalOpen = showBootLoader || showOnboarding || profileModal !== null || authModalOpen || Boolean(daily?.finished);
+
+  // Whoever switched the landing to another language gets lessons in it
+  const trainingLang = activeProfile.language;
+  useEffect(() => {
+    const lang = takeLanguageHandoff();
+    if (lang && lang !== trainingLang) switchLanguage(lang);
+  }, [switchLanguage, trainingLang]);
 
   return (
     <div className="app-shell">
@@ -151,6 +162,11 @@ const ViewShell: React.FC = () => {
       <AnimatePresence>
         {authModalOpen && <AuthModal onClose={() => setAuthModalOpen(false)} />}
       </AnimatePresence>
+
+      {/* Only where letters are not training input */}
+      {!modalOpen && (activeView === 'levels' || activeView === 'profile') && (
+        <W1nsEgg lang="ru" autoplay={settings.soundProfile !== 'off'} />
+      )}
     </div>
   );
 };
