@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   CODE_PRACTICE_SNIPPETS,
-  DIAGNOSTIC_TEXT_EN,
+  DIAGNOSTIC_TEXTS_EN,
   getAllLessonsEn,
 } from '../../data/curriculumEn';
 import {
-  DIAGNOSTIC_TEXT_RU,
+  DIAGNOSTIC_TEXTS_RU,
   getAllLessonsRu,
 } from '../../data/curriculumRu';
 import { emulateCharFromCode, findKeyForChar } from '../../data/keyboardLayouts';
@@ -156,7 +156,7 @@ describe('adaptiveDrill and keyboard layouts', () => {
         expect(findKeyForChar(ch, 'ru'), `RU lesson ${lesson.id} char '${ch}'`).not.toBeNull();
       }
     }
-    for (const ch of DIAGNOSTIC_TEXT_RU) {
+    for (const ch of DIAGNOSTIC_TEXTS_RU.join('')) {
       expect(findKeyForChar(ch, 'ru'), `RU diagnostic char '${ch}'`).not.toBeNull();
     }
 
@@ -167,7 +167,7 @@ describe('adaptiveDrill and keyboard layouts', () => {
         expect(findKeyForChar(ch, 'en'), `EN lesson ${lesson.id} char '${ch}'`).not.toBeNull();
       }
     }
-    for (const ch of DIAGNOSTIC_TEXT_EN) {
+    for (const ch of DIAGNOSTIC_TEXTS_EN.join('')) {
       expect(findKeyForChar(ch, 'en'), `EN diagnostic char '${ch}'`).not.toBeNull();
     }
     for (const snippet of CODE_PRACTICE_SNIPPETS) {

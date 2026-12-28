@@ -1,34 +1,41 @@
 import type { Lesson, Module } from '../types';
 
-export const DIAGNOSTIC_TEXT_EN =
-  'Touch typing starts with steady rhythm and calm posture. Every finger knows its home key: index fingers rest on F and J, middle fingers guard D and K, and your eyes read smoothly ahead. Speed follows naturally when movement stays effortless.';
-
-export const WORD_BANK_EN: string[] = [
-  'time', 'work', 'mind', 'flow', 'line', 'word', 'text', 'note', 'page', 'book',
-  'code', 'file', 'path', 'step', 'move', 'hand', 'keys', 'home', 'fast', 'calm',
-  'pure', 'soft', 'hard', 'true', 'clear', 'clean', 'light', 'sharp', 'focus', 'craft',
-  'space', 'frame', 'build', 'learn', 'train', 'skill', 'habit', 'pulse', 'rhythm', 'speed',
-  'drive', 'point', 'sense', 'voice', 'sound', 'quiet', 'still', 'brief', 'fresh', 'right',
-  'start', 'level', 'stage', 'grade', 'score', 'track', 'chart', 'graph', 'style', 'state',
-  'shift', 'enter', 'reach', 'press', 'touch', 'glide', 'float', 'lift', 'hover', 'place',
-  'world', 'earth', 'water', 'river', 'stone', 'cloud', 'storm', 'night', 'early', 'later',
-  'today', 'never', 'often', 'every', 'other', 'first', 'third', 'great', 'small', 'short',
-  'quick', 'brown', 'green', 'white', 'black', 'amber', 'paper', 'glass', 'metal', 'steel',
-  'think', 'write', 'press', 'check', 'solve', 'shape', 'guide', 'watch', 'pause', 'match',
-  'steady', 'smooth', 'simple', 'silent', 'bright', 'modern', 'future', 'system', 'signal',
-  'window', 'screen', 'memory', 'motion', 'method', 'direct', 'native', 'cursor', 'layout',
+// The first sentence of each text has all 26 letters, so even a slow test checks every key
+export const DIAGNOSTIC_TEXTS_EN: string[] = [
+  'The quick brown fox jumps over the lazy dog. Then it stops, looks around and walks back home. A good rhythm comes on its own when your fingers know the way and your eyes stay on the screen. Do not rush and do not look down: one exact letter is better than three fast mistakes.',
+  'Pack my box with five dozen liquor jugs. That short line has every letter of the alphabet. The rest is easier: in the evening we walked by the river, talked about our plans and counted the lights on the other side. We came home late, but it was a good day.',
 ];
 
 export const FREE_SPRINT_TEXTS_EN: string[] = [
   'Consistent rhythm always beats frantic speed. When each finger returns cleanly to the home row, your hands remain relaxed and accuracy climbs effortlessly.',
   'Minimal interfaces remove visual clutter so your attention stays on the upcoming words. First build reliable muscle memory, and high speed will follow.',
   'Ten focused minutes every day outperforms rare marathon sessions. Keep your wrists neutral, trust the finger zones, and let words flow without looking down.',
+  'I get up at seven, drink a cup of coffee and check my messages. The first hour of the day is quiet, so I use it for the hardest task.',
+  'We met at a small cafe near the station. It was raining, so we stayed there for three hours and talked about work, music and travel.',
+  'My team has five people. We have a short call every morning. Everyone says what they did yesterday and what they plan to do today.',
+  'She moved to a new city last year. At first everything was strange, but now she knows the best bakery, the park and all her neighbors.',
+  'If you do not understand a word, do not stop. Read the whole sentence first. Very often the meaning becomes clear by the end.',
+  'Could you please send me the file again? I cannot open the last version. It would also help to know when you need my answer.',
+  'The bug was simple, but it took two days to find it. One small letter was wrong. Now we have a test, so it will not happen again.',
+  'A good beat needs space. Start with the drums, add a deep bass line, and leave some silence before the next part begins.',
+  'Thank you for the interview. I enjoyed our talk about the project and I would be happy to join your team next month.',
+  'On Sunday we cooked dinner together. I cut the vegetables, my brother made the sauce, and nobody wanted to wash the dishes.',
+  'The bus was late again, so I walked. It took forty minutes, but the evening was warm and I listened to a whole album.',
+  'Small steps work better than big plans. Learn five new words today, use them in a message, and repeat them tomorrow.',
 ];
 
 export const CODE_PRACTICE_SNIPPETS: string[] = [
   'const nextStep = (items: string[], done: Set<string>) => items.filter((id) => !done.has(id)); // keep clean state',
   'if (accuracy >= 94 && wpm > 0) { saveProgress({ id: lesson.id, score: wpm }); } else { retryStep(); }',
   'const mapKeys = { left: ["a", "s", "d", "f"], right: ["j", "k", "l", ";"] }; return [mapKeys.left, mapKeys.right];',
+  'const [count, setCount] = useState(0); useEffect(() => { document.title = `Clicks: ${count}`; }, [count]);',
+  'export async function getUser(id: number) { const res = await fetch(`/api/users/${id}`); return res.json(); }',
+  'const total = cart.reduce((sum, item) => sum + item.price * item.qty, 0); console.log(total.toFixed(2));',
+  'type Props = { title: string; onClose?: () => void }; const { title, onClose = () => {} } = props;',
+  'SELECT id, name FROM users WHERE age >= 18 AND city = "Berlin" ORDER BY created_at DESC LIMIT 10;',
+  '.card { display: grid; gap: 16px; padding: 12px 20px; border-radius: 8px; } .card:hover { opacity: 0.9; }',
+  'try { await save(form); } catch (error) { setMessage(error instanceof Error ? error.message : "Failed"); }',
+  'return <button className="btn" disabled={!ready} onClick={() => send({ ...form, id })}>Send</button>;',
 ];
 
 export const CURRICULUM_EN: Module[] = [

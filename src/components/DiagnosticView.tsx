@@ -1,8 +1,8 @@
 import { Activity, ArrowRight, RotateCcw, Sparkles, Target } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
-import { getAllLessons } from '../data/course';
-import { DIAGNOSTIC_TEXT_EN } from '../data/curriculumEn';
-import { DIAGNOSTIC_TEXT_RU } from '../data/curriculumRu';
+import { getAllLessons, getLearnedLetters } from '../data/course';
+import { DIAGNOSTIC_TEXTS_EN } from '../data/curriculumEn';
+import { DIAGNOSTIC_TEXTS_RU } from '../data/curriculumRu';
 import { buildAdaptiveDrill } from '../engine/adaptiveDrill';
 import {
   computeHandFingerBalance,
@@ -15,6 +15,9 @@ import { useApp } from '../store/AppContext';
 import type { DiagnosticReport, Lesson, SessionAnalysis, SkillLevel } from '../types';
 import { TypingStage } from './TypingStage';
 import { VirtualKeyboard } from './VirtualKeyboard';
+
+/** One minute of typing is enough to see speed, accuracy and weak keys */
+const DIAGNOSTIC_TIME_MS = 60_000;
 
 const LEVEL_LABEL: Record<SkillLevel, string> = {
   zero: 'Базовый',
@@ -30,9 +33,13 @@ export const DiagnosticView: React.FC = () => {
   const latestReport: DiagnosticReport | null = activeProfile.lastDiagnostic ?? null;
   const hasKeyData = Object.keys(activeProfile.keyMetrics).length > 0;
 
-  const diagnosticLesson: Lesson = useMemo(
-    () => ({
-      id: `diag-${activeProfile.language}`,
+  // A repeated test gets another text, so it measures typing and not memory
+  const [attempt, setAttempt] = useState(0);
+
+  const diagnosticLesson: Lesson = useMemo(() => {
+    const texts = activeProfile.language === 'ru' ? DIAGNOSTIC_TEXTS_RU : DIAGNOSTIC_TEXTS_EN;
+    return {
+      id: `diag-${activeProfile.language}-${attempt}`,
       moduleId: 'diagnostic',
       moduleIndex: 0,
       title:
@@ -44,10 +51,9 @@ export const DiagnosticView: React.FC = () => {
       language: activeProfile.language,
       focusKeys: [],
       targetWpm: 40,
-      text: activeProfile.language === 'ru' ? DIAGNOSTIC_TEXT_RU : DIAGNOSTIC_TEXT_EN,
-    }),
-    [activeProfile.language]
-  );
+      text: texts[attempt % texts.length],
+    };
+  }, [activeProfile.language, attempt]);
 
   const handBalance = useMemo(
     () => computeHandFingerBalance(activeProfile.keyMetrics, activeProfile.language),
@@ -87,7 +93,8 @@ export const DiagnosticView: React.FC = () => {
       const drill = buildAdaptiveDrill(
         latestReport.language,
         latestReport.analysis.weakKeys.map((k) => k.key),
-        latestReport.analysis.weakBigrams.map((b) => b.bigram)
+        latestReport.analysis.weakBigrams.map((b) => b.bigram),
+        { allowed: getLearnedLetters(activeProfile, latestReport.language) }
       );
       startLesson(drill);
       return;
@@ -103,7 +110,7 @@ export const DiagnosticView: React.FC = () => {
           <div>
             <h1 style={{ fontSize: '1.55rem' }}>Диагностика техники печати</h1>
             <p className="page-subtitle">
-              Напечатайте текст в привычном темпе — система измерит скорость, ритм, баланс рук и выявит проблемные сочетания.
+              Печатайте одну минуту в привычном темпе. Дописывать текст до конца не нужно.
             </p>
           </div>
           {(hasKeyData || latestReport) && (
@@ -121,6 +128,7 @@ export const DiagnosticView: React.FC = () => {
           key={diagnosticLesson.id}
           lesson={diagnosticLesson}
           isDiagnosticMode
+          timeLimitMs={DIAGNOSTIC_TIME_MS}
           onComplete={handleCompleteTest}
         />
       </div>
@@ -153,7 +161,10 @@ export const DiagnosticView: React.FC = () => {
             type="button"
             id="diagnostic-retest-btn"
             className="btn-secondary"
-            onClick={() => setIsTesting(true)}
+            onClick={() => {
+              if (latestReport) setAttempt((n) => n + 1);
+              setIsTesting(true);
+            }}
           >
             <RotateCcw size={14} />
             <span>{latestReport ? 'Пройти тест заново' : 'Пройти тест'}</span>
