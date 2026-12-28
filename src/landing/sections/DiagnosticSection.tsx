@@ -59,7 +59,7 @@ export const DiagnosticSection: React.FC = () => {
       <div className="l-heading">
         <span className="l-eyebrow">Диагностика</span>
         <h2 id="diag-title" className="l-title">
-          45 секунд, и мы знаем твои слабые места.
+          Один короткий текст, и мы знаем твои слабые места.
         </h2>
       </div>
 

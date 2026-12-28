@@ -10,11 +10,8 @@ import {
   Zap,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
-import {
-  getCurriculum,
-  getRecommendedLessonForLevel,
-  useApp,
-} from '../store/AppContext';
+import { getCurriculum, getNextCourseLesson } from '../data/course';
+import { useApp } from '../store/AppContext';
 
 export const CurriculumView: React.FC = () => {
   const {
@@ -36,47 +33,19 @@ export const CurriculumView: React.FC = () => {
     [activeProfile.completedLessonIds]
   );
 
-  // Determine the user's current next course step
+  // Where the course continues; a finished course stays on its last step
   const { nextCourseLesson, moduleObj, stepIndex } = useMemo(() => {
-    if (activeProfile.completedLessonIds.length === 0) {
-      const rec = getRecommendedLessonForLevel(
-        activeProfile.language,
-        activeProfile.level
-      );
-      const foundMod =
-        modules.find((m) => m.id === rec.moduleId) ?? modules[0];
-      const idx = Math.max(
-        1,
-        foundMod.lessons.findIndex((l) => l.id === rec.id) + 1
-      );
-      return { nextCourseLesson: rec, moduleObj: foundMod, stepIndex: idx };
-    }
-
-    for (const mod of modules) {
-      for (let i = 0; i < mod.lessons.length; i++) {
-        if (!completedSet.has(mod.lessons[i].id)) {
-          return {
-            nextCourseLesson: mod.lessons[i],
-            moduleObj: mod,
-            stepIndex: i + 1,
-          };
-        }
-      }
-    }
-
     const lastMod = modules[modules.length - 1];
+    const lesson =
+      getNextCourseLesson(activeProfile, activeProfile.language) ??
+      lastMod.lessons[lastMod.lessons.length - 1];
+    const mod = modules.find((m) => m.id === lesson.moduleId) ?? modules[0];
     return {
-      nextCourseLesson: lastMod.lessons[lastMod.lessons.length - 1],
-      moduleObj: lastMod,
-      stepIndex: lastMod.lessons.length,
+      nextCourseLesson: lesson,
+      moduleObj: mod,
+      stepIndex: mod.lessons.findIndex((l) => l.id === lesson.id) + 1,
     };
-  }, [
-    activeProfile.completedLessonIds,
-    activeProfile.language,
-    activeProfile.level,
-    completedSet,
-    modules,
-  ]);
+  }, [activeProfile, modules]);
 
   const promoteWeakSpots = Boolean(
     activeProfile.lastDiagnostic ||

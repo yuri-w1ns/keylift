@@ -1,5 +1,6 @@
 import { Activity, ArrowRight, RotateCcw, Sparkles, Target } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
+import { getAllLessons } from '../data/course';
 import { DIAGNOSTIC_TEXT_EN } from '../data/curriculumEn';
 import { DIAGNOSTIC_TEXT_RU } from '../data/curriculumRu';
 import { buildAdaptiveDrill } from '../engine/adaptiveDrill';
@@ -10,7 +11,7 @@ import {
   getRankedWeakKeys,
   MIN_SAMPLES_FOR_WEAK_RANKING,
 } from '../engine/typingMetrics';
-import { getAllLessons, useApp } from '../store/AppContext';
+import { useApp } from '../store/AppContext';
 import type { DiagnosticReport, Lesson, SessionAnalysis, SkillLevel } from '../types';
 import { TypingStage } from './TypingStage';
 import { VirtualKeyboard } from './VirtualKeyboard';
@@ -155,7 +156,7 @@ export const DiagnosticView: React.FC = () => {
             onClick={() => setIsTesting(true)}
           >
             <RotateCcw size={14} />
-            <span>{latestReport ? 'Пройти тест заново' : 'Пройти тест (45с)'}</span>
+            <span>{latestReport ? 'Пройти тест заново' : 'Пройти тест'}</span>
           </button>
 
           {latestReport && (
@@ -192,7 +193,7 @@ export const DiagnosticView: React.FC = () => {
           <div className="stat-tile">
             <span className="stat-tile__label">Рекомендация</span>
             <span className="stat-tile__value" style={{ fontSize: '1.15rem' }}>
-              Модуль 0{latestReport.recommendedModuleIndex}
+              Модуль {latestReport.recommendedModuleIndex}
             </span>
             <span className="stat-tile__sub">
               уровень: {LEVEL_LABEL[latestReport.assignedLevel]}

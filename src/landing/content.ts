@@ -35,4 +35,6 @@ export const DEMO_KEY_METRICS: Record<string, KeyAggregate> = {
   ю: stat(5, 2, 430), ь: stat(12, 1, 290), ф: stat(4, 2, 460), ъ: stat(2, 1, 520),
 };
 
-export const PROGRESS_POINTS = [18, 21, 24, 23, 28, 31, 34, 33, 38, 41, 44, 47, 46, 51, 55, 58, 61, 64];
+// Target speed of the Russian course: the first lesson, then the last lesson of each
+// module. These are the trainer's real numbers; a test compares them with the curriculum.
+export const TARGET_WPM_BY_MODULE = [14, 20, 22, 24, 26, 28, 28, 30, 30, 32, 32, 34, 36, 40, 44, 55];

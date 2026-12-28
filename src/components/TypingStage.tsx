@@ -70,6 +70,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     startAdaptivePractice,
     goToNextLesson,
     startLesson,
+    setActiveView,
   } = useApp();
 
   const [cursorIndex, setCursorIndex] = useState(0);
@@ -352,6 +353,8 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 
       if (e.key.length !== 1) return;
       e.preventDefault();
+      // A held key repeats by itself: that is not typing and must not count as errors
+      if (e.repeat) return;
 
       const expectedChar = lesson.text[cursorIndex];
       if (expectedChar === undefined) return;
@@ -505,6 +508,27 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   const passedGate = completedAnalysis
     ? !courseStep || completedAnalysis.accuracy >= MIN_PASS_ACCURACY
     : true;
+  const goNext = onNextLesson ?? goToNextLesson;
+
+  // Result screen without the mouse: Enter does the main action, Esc opens the course
+  useEffect(() => {
+    if (!completedAnalysis || isDiagnosticMode || disableCapture) return;
+    const handleResultKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setActiveView('levels');
+      } else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+        // A focused button handles Enter itself
+        e.preventDefault();
+        if (passedGate) goNext();
+        else resetSession();
+      }
+    };
+    window.addEventListener('keydown', handleResultKey);
+    return () => window.removeEventListener('keydown', handleResultKey);
+  }, [completedAnalysis, disableCapture, goNext, isDiagnosticMode, passedGate, resetSession, setActiveView]);
+
   const coachTip = completedAnalysis
     ? buildSessionCoachTip(completedAnalysis, lesson, passedGate)
     : '';
@@ -717,9 +741,13 @@ export const TypingStage: React.FC<TypingStageProps> = ({
             Слабые места
           </button>
 
-          <span className="text-footer-hint">
+          <button
+            type="button"
+            className="text-footer-btn text-footer-hint"
+            onClick={() => setPauseOpen(true)}
+          >
             <kbd>Esc</kbd> настройки
-          </span>
+          </button>
         </div>
       )}
 
@@ -747,6 +775,9 @@ export const TypingStage: React.FC<TypingStageProps> = ({
           >
             <motion.div
               className="modal-card"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="session-result-title"
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 8 }}
@@ -767,7 +798,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
                         : `Нужно ≥ ${MIN_PASS_ACCURACY}% точности для зачёта`}
                     </span>
                   </span>
-                  <h2 style={{ fontSize: '1.45rem' }}>{lesson.title}</h2>
+                  <h2 id="session-result-title" style={{ fontSize: '1.45rem' }}>{lesson.title}</h2>
                 </div>
 
                 <div className="stats-strip" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
@@ -820,7 +851,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
                   <div className="two-col-grid">
                     <div className="surface-card" style={{ padding: '14px 16px' }}>
                       <div style={{ fontSize: '0.82rem', fontWeight: 560, marginBottom: 8, color: 'var(--ink-primary)' }}>
-                        Проблемные клавиши
+                        Слабые клавиши
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         {completedAnalysis.weakKeys.slice(0, 3).map((item) => (
@@ -862,6 +893,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
                       <button type="button" className="btn-primary" onClick={resetSession}>
                         <RotateCcw size={15} />
                         <span>Повторить урок</span>
+                        <kbd className="btn-kbd">Enter</kbd>
                       </button>
                     ) : (
                       <button type="button" className="btn-secondary" onClick={resetSession}>
@@ -881,13 +913,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
                     <button
                       type="button"
                       className="btn-ghost"
-                      onClick={() => {
-                        if (onNextLesson) {
-                          onNextLesson();
-                        } else {
-                          goToNextLesson();
-                        }
-                      }}
+                      onClick={goNext}
                     >
                       <span>Всё равно дальше</span>
                       <ArrowRight size={15} />
@@ -896,16 +922,10 @@ export const TypingStage: React.FC<TypingStageProps> = ({
                     <button
                       type="button"
                       className="btn-primary"
-                      onClick={() => {
-                        if (onNextLesson) {
-                          onNextLesson();
-                        } else {
-                          goToNextLesson();
-                        }
-                      }}
+                      onClick={goNext}
                     >
                       <span>Следующий шаг</span>
-                      <ArrowRight size={15} />
+                      <kbd className="btn-kbd">Enter</kbd>
                     </button>
                   )}
                 </div>

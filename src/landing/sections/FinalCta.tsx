@@ -86,7 +86,7 @@ export const FinalCta: React.FC = () => {
       <KeyBoard lit={lit} />
       <div className="l-final__glow" aria-hidden="true" />
       <div className="l-final__content">
-        <span className="l-final__eyebrow">Первые 45 секунд — диагностика</span>
+        <span className="l-final__eyebrow">Начни с короткой диагностики</span>
         <h2 id="final-title" className="l-final__title">
           <span className="l-final__desktop">
             Нажми{' '}

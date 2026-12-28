@@ -1,4 +1,4 @@
-import '@fontsource-variable/google-sans-flex';
+import '@fontsource-variable/google-sans';
 import '@fontsource-variable/jetbrains-mono';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
